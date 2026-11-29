@@ -325,6 +325,13 @@ class _CafeHomeState extends State<CafeHome> {
   Map<String, dynamic>? _forecastData;
   bool _isForecastLoading = false;
   String? _forecastError;
+  Map<String, dynamic>? _salesComparisonData;
+  bool _isSalesComparisonLoading = false;
+  String? _salesComparisonError;
+
+  Map<String, dynamic>? _menuSalesAnalysisData;
+  bool _isMenuSalesAnalysisLoading = false;
+  String? _menuSalesAnalysisError;
   Map<String, dynamic>? _reviewData;
   bool _isReviewLoading = false;
   String? _reviewError;
@@ -509,6 +516,7 @@ class _CafeHomeState extends State<CafeHome> {
       debugPrint('===== FORECAST DEBUG =====');
       debugPrint('result keys: ${result.keys.toList()}');
       debugPrint('forecast as_of: ${result['as_of']}');
+      debugPrint('forecast_run_id: ${result['forecast_run_id']}');
       debugPrint('forecast target_dates: ${result['target_dates']}');
 
       final values = result['values'];
@@ -533,6 +541,60 @@ class _CafeHomeState extends State<CafeHome> {
       setState(() {
         _forecastError = error.toString();
         _isForecastLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadSalesComparison() async {
+    if (_storeId == null) return;
+
+    setState(() {
+      _isSalesComparisonLoading = true;
+      _salesComparisonError = null;
+    });
+
+    try {
+      final result = await _businessService.getSalesComparison(_storeId!);
+
+      if (!mounted) return;
+
+      setState(() {
+        _salesComparisonData = result;
+        _isSalesComparisonLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _salesComparisonError = error.toString();
+        _isSalesComparisonLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMenuSalesAnalysis() async {
+    if (_storeId == null) return;
+
+    setState(() {
+      _isMenuSalesAnalysisLoading = true;
+      _menuSalesAnalysisError = null;
+    });
+
+    try {
+      final result = await _businessService.getMenuSalesAnalysis(_storeId!);
+
+      if (!mounted) return;
+
+      setState(() {
+        _menuSalesAnalysisData = result;
+        _isMenuSalesAnalysisLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _menuSalesAnalysisError = error.toString();
+        _isMenuSalesAnalysisLoading = false;
       });
     }
   }
@@ -574,6 +636,13 @@ class _CafeHomeState extends State<CafeHome> {
       }
       if (!_isForecastLoading) {
         _loadSavedForecast();
+      }
+      if (_salesComparisonData == null && !_isSalesComparisonLoading) {
+        _loadSalesComparison();
+      }
+
+      if (_menuSalesAnalysisData == null && !_isMenuSalesAnalysisLoading) {
+        _loadMenuSalesAnalysis();
       }
     }
     if (destination == 2 &&
@@ -1453,6 +1522,7 @@ class _CafeHomeState extends State<CafeHome> {
     }
 
     final actualMap = <String, double>{};
+    final actualOrderMap = <String, int>{};
     final rawDailySeries = _dailySalesData?['series'];
 
     if (rawDailySeries is List) {
@@ -1462,7 +1532,10 @@ class _CafeHomeState extends State<CafeHome> {
         final date = rawDate == null ? null : DateTime.tryParse(rawDate);
 
         if (date != null) {
-          actualMap[dateKey(date)] = (data['sales'] as num?)?.toDouble() ?? 0;
+          final key = dateKey(date);
+
+          actualMap[key] = (data['sales'] as num?)?.toDouble() ?? 0;
+          actualOrderMap[key] = (data['order_count'] as num?)?.toInt() ?? 0;
         }
       }
     }
@@ -1497,6 +1570,17 @@ class _CafeHomeState extends State<CafeHome> {
       0,
       (total, value) => total + (value ?? 0),
     );
+
+    final weeklyActualOrderTotal = dates
+        .where((date) => date.isBefore(today))
+        .fold<int>(
+          0,
+          (total, date) => total + (actualOrderMap[dateKey(date)] ?? 0),
+        );
+
+    final weeklyAverageTicket = weeklyActualOrderTotal == 0
+        ? null
+        : (weeklyActualTotal / weeklyActualOrderTotal).round();
 
     final forecastValues = dates.map((date) {
       return forecastMap[dateKey(date)];
@@ -1543,6 +1627,25 @@ class _CafeHomeState extends State<CafeHome> {
               fontSize: 23,
               fontWeight: FontWeight.w800,
             ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _salesSummaryItem(
+                  '총 주문 건수',
+                  '${weeklyActualOrderTotal}건',
+                ),
+              ),
+              Expanded(
+                child: _salesSummaryItem(
+                  '평균 객단가',
+                  weeklyAverageTicket == null
+                      ? '데이터 없음'
+                      : _formatWon(weeklyAverageTicket.toDouble()),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(
@@ -1633,6 +1736,487 @@ class _CafeHomeState extends State<CafeHome> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _salesSummaryItem(String title, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 11,
+            color: muted,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 15,
+            color: ink,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _salesComparisonCard() {
+    final data = _salesComparisonData;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '매출 비교',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '기간별 매출 증감액과 증감률',
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+          const SizedBox(height: 16),
+
+          if (_isSalesComparisonLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(15),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_salesComparisonError != null)
+            Text(
+              '매출 비교 데이터를 불러오지 못했습니다.',
+              style: const TextStyle(fontSize: 12, color: muted),
+            )
+          else if (data == null)
+            const Text(
+              '매출 비교 데이터가 없습니다.',
+              style: TextStyle(fontSize: 12, color: muted),
+            )
+          else ...[
+            _salesComparisonRow(
+              '전일 대비',
+              '기준일과 전일 비교',
+              data['day_vs_previous_day'],
+            ),
+            const Divider(height: 22, color: line),
+            _salesComparisonRow(
+              '전주 대비',
+              '최근 7일과 직전 7일 비교',
+              data['week_vs_previous_week'],
+            ),
+            const Divider(height: 22, color: line),
+            _salesComparisonRow(
+              '전월 대비',
+              '이번 달 누적과 전월 동일 기간 비교',
+              data['month_to_date_vs_previous_month'],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _menuSalesAnalysisCard() {
+    final data = _menuSalesAnalysisData;
+
+    if (_isMenuSalesAnalysisLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_menuSalesAnalysisError != null || data == null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: line),
+        ),
+        child: const Text(
+          '메뉴별 실제 판매 분석 데이터를 불러오지 못했습니다.',
+          style: TextStyle(fontSize: 12, color: muted),
+        ),
+      );
+    }
+
+    final rawMenus = data['menus'];
+
+    if (rawMenus is! List || rawMenus.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: line),
+        ),
+        child: const Text(
+          '해당 기간의 메뉴 판매 데이터가 없습니다.',
+          style: TextStyle(fontSize: 12, color: muted),
+        ),
+      );
+    }
+
+    final menus = rawMenus
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+
+    num quantityOf(Map<String, dynamic> item) {
+      return num.tryParse(item['quantity']?.toString() ?? '') ?? 0;
+    }
+
+    String formatNumber(dynamic value) {
+      final number = num.tryParse(value?.toString() ?? '') ?? 0;
+      return number.round().toString().replaceAllMapped(
+        RegExp(r'(\d)(?=(\d{3})+$)'),
+        (match) => '${match[1]},',
+      );
+    }
+
+    final beverages = menus.where((item) {
+      final category = item['category']?.toString();
+      return category == '커피' || category == '음료';
+    }).toList()..sort((a, b) => quantityOf(b).compareTo(quantityOf(a)));
+
+    final desserts =
+        menus.where((item) => item['category']?.toString() == '디저트').toList()
+          ..sort((a, b) => quantityOf(b).compareTo(quantityOf(a)));
+
+    final topBeverages = beverages.take(3).toList();
+    final topDesserts = desserts.take(3).toList();
+
+    final startDate = data['start_date']?.toString() ?? '';
+    final endDate = data['end_date']?.toString() ?? '';
+
+    Widget buildRanking(String title, List<Map<String, dynamic>> items) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (items.isEmpty)
+            const Text(
+              '해당 카테고리의 판매 데이터가 없습니다.',
+              style: TextStyle(fontSize: 11, color: muted),
+            )
+          else
+            ...items.asMap().entries.map((entry) {
+              final index = entry.key;
+              final item = entry.value;
+
+              final name = item['menu_name']?.toString() ?? '메뉴';
+              final quantity = formatNumber(item['quantity']);
+              final revenue = formatNumber(item['revenue']);
+              final share =
+                  num.tryParse(item['revenue_share']?.toString() ?? '') ?? 0;
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 25,
+                      child: Text(
+                        '${index + 1}.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: green,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '판매 $quantity개 · 매출 ${revenue}원',
+                            style: const TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${share.toStringAsFixed(1)}%',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      );
+    }
+
+    final insights = <String>[];
+
+    if (topBeverages.isNotEmpty) {
+      final best = topBeverages.first;
+      insights.add(
+        '음료 부문에서는 ${best['menu_name']}이(가) '
+        '${formatNumber(best['quantity'])}개로 가장 많이 판매됐습니다.',
+      );
+    }
+
+    if (topDesserts.isNotEmpty) {
+      final best = topDesserts.first;
+      insights.add(
+        '디저트 부문에서는 ${best['menu_name']}이(가) '
+        '${formatNumber(best['quantity'])}개로 가장 많이 판매됐습니다.',
+      );
+    }
+
+    if (topBeverages.isNotEmpty && topDesserts.isNotEmpty) {
+      final beverageQuantity = quantityOf(topBeverages.first);
+      final dessertQuantity = quantityOf(topDesserts.first);
+
+      if (beverageQuantity > dessertQuantity) {
+        insights.add(
+          '부문별 1위 판매량은 음료가 디저트보다 '
+          '${formatNumber(beverageQuantity - dessertQuantity)}개 많습니다.',
+        );
+      } else if (dessertQuantity > beverageQuantity) {
+        insights.add(
+          '부문별 1위 판매량은 디저트가 음료보다 '
+          '${formatNumber(dessertQuantity - beverageQuantity)}개 많습니다.',
+        );
+      } else {
+        insights.add('음료와 디저트 부문 1위의 판매량이 같습니다.');
+      }
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '메뉴별 실제 판매 분석',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$startDate ~ $endDate 기준 · 판매 수량 상위 메뉴',
+            style: const TextStyle(fontSize: 11, color: muted),
+          ),
+          const SizedBox(height: 16),
+          buildRanking('음료 TOP 3', topBeverages),
+          const SizedBox(height: 8),
+          const Divider(color: line),
+          const SizedBox(height: 8),
+          buildRanking('디저트 TOP 3', topDesserts),
+          const SizedBox(height: 8),
+          const Divider(color: line),
+          const SizedBox(height: 12),
+          const Text(
+            '운영 인사이트',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (insights.isEmpty)
+            const Text(
+              '분석할 판매 데이터가 부족합니다.',
+              style: TextStyle(fontSize: 11, color: muted),
+            )
+          else
+            ...insights.asMap().entries.map(
+              (entry) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      child: Text(
+                        '${entry.key + 1}.',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: green,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        entry.value,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: muted,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _salesComparisonRow(String title, String subtitle, dynamic rawData) {
+    if (rawData is! Map) {
+      return Text('$title: 비교 데이터 없음');
+    }
+
+    final item = Map<String, dynamic>.from(rawData);
+    final salesRaw = item['sales'];
+
+    if (salesRaw is! Map) {
+      return Text('$title: 비교 데이터 없음');
+    }
+
+    final sales = Map<String, dynamic>.from(salesRaw);
+    final note = item['note']?.toString();
+
+    if (note != null && note.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(note, style: const TextStyle(fontSize: 11, color: muted)),
+        ],
+      );
+    }
+
+    final change = num.tryParse(sales['change']?.toString() ?? '');
+
+    final changePct = num.tryParse(sales['change_pct']?.toString() ?? '');
+
+    if (change == null) {
+      return Text('$title: 비교 데이터 없음');
+    }
+
+    final color = change > 0
+        ? green
+        : change < 0
+        ? Colors.red
+        : muted;
+
+    final sign = change > 0
+        ? '+'
+        : change < 0
+        ? '-'
+        : '';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 10, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '$sign${_formatWon(change.abs())}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  changePct == null ? '증감률 계산 불가' : _formatPercent(changePct),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: changePct == null ? muted : color,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -2039,9 +2623,17 @@ class _CafeHomeState extends State<CafeHome> {
         else ...[
           chart(),
 
+          const SizedBox(height: 14),
+
+          _salesComparisonCard(),
+
+          const SizedBox(height: 14),
+
+          _menuSalesAnalysisCard(),
+
           const SizedBox(height: 22),
 
-          section('매출 분석 인사이트', null, null),
+          section('매출 패턴 분석', null, null),
           const SizedBox(height: 10),
 
           averageBarChart(

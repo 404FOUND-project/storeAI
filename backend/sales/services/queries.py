@@ -4,10 +4,11 @@
 Every date here is a calendar date in the project time zone (TIME_ZONE, KST),
 never UTC: an order sold at 23:30 KST belongs to that KST day.
 """
+
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 
-from django.db.models import Count, Max, Sum
+from django.db.models import Count, F, Max, Sum
 from django.db.models.functions import ExtractHour, ExtractWeekDay, TruncDate
 from django.utils import timezone
 
@@ -18,17 +19,23 @@ def _bounds(start, end):
     """Inclusive local dates -> aware half-open [lo, hi) datetimes."""
     tz = timezone.get_current_timezone()
     lo = datetime.combine(start, time.min, tzinfo=tz) if start else None
-    hi = datetime.combine(end + timedelta(days=1), time.min, tzinfo=tz) if end else None
+    hi = (
+        datetime.combine(end + timedelta(days=1), time.min, tzinfo=tz)
+        if end
+        else None
+    )
     return lo, hi
 
 
 def _sales_qs(store, start=None, end=None):
     qs = Sales.objects.filter(store=store)
     lo, hi = _bounds(start, end)
+
     if lo is not None:
         qs = qs.filter(sold_at__gte=lo)
     if hi is not None:
         qs = qs.filter(sold_at__lt=hi)
+
     return qs
 
 
@@ -47,7 +54,14 @@ def daily_totals(store, start=None, end=None):
         .annotate(sales=Sum("total_amount"), orders=Count("id"))
         .order_by("day")
     )
-    return {r["day"]: {"sales": int(r["sales"] or 0), "orders": r["orders"]} for r in rows}
+
+    return {
+        row["day"]: {
+            "sales": int(row["sales"] or 0),
+            "orders": row["orders"],
+        }
+        for row in rows
+    }
 
 
 def hourly_totals(store, start=None, end=None):
@@ -59,7 +73,16 @@ def hourly_totals(store, start=None, end=None):
         .annotate(sales=Sum("total_amount"), orders=Count("id"))
         .order_by("hour")
     )
-    return {r["hour"]: {"sales": int(r["sales"] or 0), "orders": r["orders"]} for r in rows}
+
+    return {
+        row["hour"]: {
+            "sales": int(row["sales"] or 0),
+            "orders": row["orders"],
+        }
+        for row in rows
+    }
+
+
 def weekday_hourly_totals(store, start, end, weekday):
     """Hourly sales totals for one weekday, averaged over calendar occurrences."""
     weekday_lookup = (weekday + 1) % 7 + 1
@@ -101,22 +124,59 @@ def weekday_hourly_totals(store, start, end, weekday):
         ],
     }
 
+
 def menu_daily_quantities(store, start=None, end=None):
     """({menu_id: {date: quantity}}, {menu_id: name}) from order lines."""
     qs = SalesItem.objects.filter(sales__store=store)
     lo, hi = _bounds(start, end)
+
     if lo is not None:
         qs = qs.filter(sales__sold_at__gte=lo)
     if hi is not None:
         qs = qs.filter(sales__sold_at__lt=hi)
+
     rows = (
         qs.annotate(day=TruncDate("sales__sold_at"))
         .values("menu_id", "menu__name", "day")
         .annotate(qty=Sum("quantity"))
     )
+
     daily = defaultdict(dict)
     names = {}
-    for r in rows:
-        daily[r["menu_id"]][r["day"]] = int(r["qty"] or 0)
-        names[r["menu_id"]] = r["menu__name"]
+
+    for row in rows:
+        daily[row["menu_id"]][row["day"]] = int(row["qty"] or 0)
+        names[row["menu_id"]] = row["menu__name"]
+
     return dict(daily), names
+
+
+def menu_sales_summary(store, start=None, end=None):
+    """Aggregate actual sales quantity and revenue by menu."""
+    qs = SalesItem.objects.filter(sales__store=store)
+    lo, hi = _bounds(start, end)
+
+    if lo is not None:
+        qs = qs.filter(sales__sold_at__gte=lo)
+    if hi is not None:
+        qs = qs.filter(sales__sold_at__lt=hi)
+
+    rows = (
+        qs.values("menu_id", "menu__name", "menu__category")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            revenue=Sum(F("quantity") * F("unit_price")),
+        )
+        .order_by("-total_quantity", "menu__name")
+    )
+
+    return [
+        {
+            "menu_id": row["menu_id"],
+            "menu_name": row["menu__name"],
+            "category": row["menu__category"],
+            "quantity": int(row["total_quantity"] or 0),
+            "revenue": int(row["revenue"] or 0),
+        }
+        for row in rows
+    ]

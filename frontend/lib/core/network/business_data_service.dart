@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
@@ -84,6 +84,24 @@ class BusinessDataService {
 
   Future<Map<String, dynamic>> getMonthlyReport(int storeId) async {
     final data = await get('/sales/stores/$storeId/analysis/monthly-report/');
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 매출 비교 조회
+  Future<Map<String, dynamic>> getSalesComparison(int storeId) async {
+    final data = await get('/sales/stores/$storeId/analysis/comparison/');
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 메뉴별 예상 판매량 조회
+  Future<Map<String, dynamic>> getMenuQuantityForecast(int storeId) async {
+    final data = await get('/sales/stores/$storeId/forecast/menu-quantity/');
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 메뉴별 실제 판매 분석 조회
+  Future<Map<String, dynamic>> getMenuSalesAnalysis(int storeId) async {
+    final data = await get('/sales/stores/$storeId/analysis/menu-sales/');
     return Map<String, dynamic>.from(data);
   }
 

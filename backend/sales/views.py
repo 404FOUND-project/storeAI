@@ -302,6 +302,39 @@ class SalesComparisonView(StoreAnalysisView):
 
         return Response(result)
 
+class MenuSalesAnalysisView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/menu-sales/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+
+        today = local_today()
+        start_date = today - timedelta(days=today.weekday())
+        end_date = today - timedelta(days=1)
+
+        menus = queries.menu_sales_summary(
+            store,
+            start=start_date,
+            end=end_date,
+        )
+
+        total_revenue = sum(item["revenue"] for item in menus)
+
+        for item in menus:
+            item["revenue_share"] = (
+                round(item["revenue"] / total_revenue * 100, 1)
+                if total_revenue > 0
+                else 0
+            )
+
+        return Response({
+            "store_id": store.pk,
+            "start_date": start_date,
+            "end_date": end_date,
+            "total_menu_revenue": total_revenue,
+            "menus": menus,
+        })
+
 
 class ForecastView(StoreAnalysisView):
     """Shared handling for operational forecasts."""
@@ -491,16 +524,31 @@ class MenuQuantityForecastView(ForecastView):
         store = self.get_store(store_id)
         params = self.parse(AsOfSerializer, request)
 
-        as_of = (
-            clamp_as_of(params["as_of"])
-            if params.get("as_of")
-            else None
-        )
+                # 7일 예측과 동일한 기준일 사용
+        today = local_today()
+        monday = today - timedelta(days=today.weekday())
+        as_of = clamp_as_of(monday - timedelta(days=1))
 
-        result = _latest_saved_forecast(
-            store,
-            as_of=as_of,
-        )
+        # 해당 기준일의 예측이 없으면 생성
+        with transaction.atomic():
+            Store.objects.select_for_update().get(pk=store.pk)
+
+            result = _latest_saved_forecast(
+                store,
+                as_of=as_of,
+            )
+
+            if result is None:
+                generate_forecasts(
+                    store.pk,
+                    as_of=as_of,
+                    persist=True,
+                )
+
+                result = _latest_saved_forecast(
+                    store,
+                    as_of=as_of,
+                )
 
         if result is None or not result["target_dates"]:
             return Response(
