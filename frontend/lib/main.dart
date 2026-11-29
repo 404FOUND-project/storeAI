@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'core/network/auth_service.dart';
 import 'core/network/business_data_service.dart';
@@ -3469,7 +3470,16 @@ class _CafeHomeState extends State<CafeHome> {
       const SizedBox(height: 22),
       section('데이터 연결', null, null),
       const SizedBox(height: 10),
-      _settingsTile(Icons.link_rounded, '연결 상태', '4개 중 3개 연결됨'),
+      _settingsTile(
+        Icons.link_rounded,
+        '연결 상태',
+        '4개 중 4개 연결됨',
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const ConnectionStatusScreen()),
+          );
+        },
+      ),
       const SizedBox(height: 12),
       InkWell(
         onTap: () async {
@@ -3503,17 +3513,89 @@ class _CafeHomeState extends State<CafeHome> {
       const SizedBox(height: 20),
       section('매장 관리', null, null),
       const SizedBox(height: 10),
-      _settingsTile(Icons.store_outlined, '매장 정보 수정', '주소, 영업시간, 메뉴'),
+      _settingsTile(
+        Icons.store_outlined,
+        '매장 정보 수정',
+        '주소, 영업시간, 메뉴',
+        onTap: _storeId == null
+            ? null
+            : () async {
+                final result = await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => StoreEditScreen(
+                      storeId: _storeId!,
+                      businessService: _businessService,
+                    ),
+                  ),
+                );
+
+                if (result is Map<String, dynamic> && mounted) {
+                  setState(() {
+                    _storeName = result['name']?.toString();
+                  });
+                }
+              },
+      ),
       _settingsTile(
         Icons.upload_file_rounded,
         '데이터 연결 및 업로드',
         'POS, 리뷰, 재고 데이터',
+        onTap: _storeId == null
+            ? null
+            : () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => DataUploadScreen(storeId: _storeId!),
+                  ),
+                );
+              },
       ),
-      _settingsTile(Icons.notifications_none_rounded, '알림 설정', '매출 및 재고 알림'),
-      _settingsTile(Icons.description_outlined, '보고서 설정', '주간 AI 운영 보고서'),
+      _settingsTile(
+        Icons.notifications_none_rounded,
+        '알림 설정',
+        '매출 및 재고 알림',
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AlertSettingsScreen()),
+          );
+        },
+      ),
+
+      _settingsTile(
+        Icons.description_outlined,
+        '보고서 설정',
+        '주간 AI 운영 보고서',
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const ReportSettingsScreen()),
+          );
+        },
+      ),
+
+      _settingsTile(
+        Icons.description_rounded,
+        '보고서 보기',
+        '주간 · 월간 · 연간 매장 운영 리포트',
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ReportArchiveScreen(),
+            ),
+          );
+        },
+      ),
+
       const SizedBox(height: 20),
       section('서비스', null, null),
-      _settingsTile(Icons.help_outline_rounded, '문의하기', '도움이 필요하신가요?'),
+      _settingsTile(
+        Icons.help_outline_rounded,
+        '문의하기',
+        '도움이 필요하신가요?',
+        onTap: () {
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const InquiryScreen()));
+        },
+      ),
     ],
   );
 
@@ -3611,43 +3693,51 @@ class _CafeHomeState extends State<CafeHome> {
     ),
   );
 
-  Widget _settingsTile(IconData icon, String title, String subtitle) =>
-      Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: line),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: muted, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ink,
-                      fontWeight: FontWeight.w700,
-                    ),
+  Widget _settingsTile(
+    IconData icon,
+    String title,
+    String subtitle, {
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(15),
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: line),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: muted, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ink,
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 10, color: muted),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 10, color: muted),
+                ),
+              ],
             ),
-            const Icon(Icons.chevron_right_rounded, color: muted),
-          ],
-        ),
-      );
+          ),
+          const Icon(Icons.chevron_right_rounded, color: muted),
+        ],
+      ),
+    ),
+  );
 
   Widget bottomNav() => Container(
     padding: const EdgeInsets.fromLTRB(7, 9, 7, 8),
@@ -3694,6 +3784,1151 @@ class _CafeHomeState extends State<CafeHome> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 }
 
+class DataUploadScreen extends StatefulWidget {
+  final int storeId;
+
+  const DataUploadScreen({super.key, required this.storeId});
+
+  @override
+  State<DataUploadScreen> createState() => _DataUploadScreenState();
+}
+
+class _DataUploadScreenState extends State<DataUploadScreen> {
+  final Map<String, PlatformFile?> _selectedFiles = {};
+  final Map<String, int?> _selectedFileSizes = {};
+
+  Future<void> _pickFile(String key) async {
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['csv'],
+      );
+
+      if (file == null) return;
+
+      final size = file.lengthSync() ?? await file.length();
+
+      if (!mounted) return;
+
+      setState(() {
+        _selectedFiles[key] = file;
+        _selectedFileSizes[key] = size;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('파일 선택 실패: $e')));
+    }
+  }
+
+  String _fileSize(int? bytes) {
+    if (bytes == null) return '파일 크기 확인 불가';
+    if (bytes < 1024) return '$bytes B';
+
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Widget _uploadCard({
+    required String keyName,
+    required String title,
+    required String description,
+    required IconData icon,
+  }) {
+    final file = _selectedFiles[keyName];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 43,
+                height: 43,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: const Color(0xFF3182F6)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1B2B45),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF697386),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F9FC),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: const Color(0xFFE8EBF0)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  file == null
+                      ? Icons.insert_drive_file_outlined
+                      : Icons.description_outlined,
+                  color: const Color(0xFF3182F6),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        file?.name ?? '선택된 파일이 없습니다.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1B2B45),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        file == null
+                            ? 'CSV 파일을 선택해 주세요.'
+                            : _fileSize(_selectedFileSizes[keyName]),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFF697386),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (file != null)
+                  const Icon(
+                    Icons.check_circle,
+                    color: Color(0xFF15956F),
+                    size: 19,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 43,
+            child: OutlinedButton.icon(
+              onPressed: () => _pickFile(keyName),
+              icon: const Icon(Icons.folder_open, size: 17),
+              label: Text(
+                file == null ? 'CSV 파일 선택' : '파일 변경',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF3182F6),
+                side: const BorderSide(color: Color(0xFF3182F6)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '지원 형식: CSV',
+            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B2)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FB),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: const Color(0xFFF4F7FB),
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Color(0xFF1B2B45)),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '데이터 연결 및 업로드',
+                  style: TextStyle(
+                    color: Color(0xFF1B2B45),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text(
+            '데이터 관리',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1B2B45),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '매장 운영에 필요한 데이터를 선택해 주세요.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF697386)),
+          ),
+          const SizedBox(height: 22),
+          _uploadCard(
+            keyName: 'pos',
+            title: 'POS 매출 데이터',
+            description: '주문 및 매출 내역 데이터',
+            icon: Icons.point_of_sale,
+          ),
+          _uploadCard(
+            keyName: 'review',
+            title: '고객 리뷰 데이터',
+            description: '고객 리뷰 및 평가 데이터',
+            icon: Icons.rate_review_outlined,
+          ),
+          _uploadCard(
+            keyName: 'inventory',
+            title: '재고 데이터',
+            description: '원재료 및 현재 재고 현황',
+            icon: Icons.inventory_2_outlined,
+          ),
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, color: Color(0xFF3182F6), size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '현재는 CSV 파일 선택 기능이 구현되어 있습니다. '
+                    '실제 서버 저장을 위해서는 데이터별 업로드 API 연결이 필요합니다. '
+                    '파일 선택만으로 서버에 저장되지는 않습니다.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.6,
+                      color: Color(0xFF1B2B45),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 25),
+        ],
+      ),
+    );
+  }
+}
+
+class AlertSettingsScreen extends StatefulWidget {
+  const AlertSettingsScreen({super.key});
+
+  @override
+  State<AlertSettingsScreen> createState() => _AlertSettingsScreenState();
+}
+
+class _AlertSettingsScreenState extends State<AlertSettingsScreen> {
+  static const _storageKey = 'cafeon_alert_settings';
+
+  final Map<String, bool> _settings = {
+    '매출 목표 달성 알림': true,
+    '매출 감소 알림': true,
+    '재고 부족 알림': true,
+    '발주 필요 알림': true,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_storageKey);
+
+    if (saved == null || !mounted) return;
+
+    setState(() {
+      for (final entry in _settings.keys.toList()) {
+        _settings[entry] = saved.contains(entry);
+      }
+    });
+  }
+
+  Future<void> _saveSettings(String key, bool value) async {
+    setState(() {
+      _settings[key] = value;
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = _settings.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+
+    await prefs.setStringList(_storageKey, enabled);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF1B2B45);
+    const muted = Color(0xFF697386);
+    const line = Color(0xFFE8EDF4);
+    const bg = Color(0xFFF4F7FB);
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: bg,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: ink),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '알림 설정',
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text(
+            '운영 알림',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '매장 운영에 필요한 알림을 설정할 수 있어요.',
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              children: [
+                _alertSwitch(
+                  '매출 목표 달성 알림',
+                  '일일 매출 목표를 달성했을 때',
+                  Icons.trending_up_rounded,
+                ),
+                const Divider(height: 1, color: line),
+                _alertSwitch(
+                  '매출 감소 알림',
+                  '평소보다 매출이 크게 감소했을 때',
+                  Icons.trending_down_rounded,
+                ),
+                const Divider(height: 1, color: line),
+                _alertSwitch(
+                  '재고 부족 알림',
+                  '상품 재고가 부족해졌을 때',
+                  Icons.inventory_2_outlined,
+                ),
+                const Divider(height: 1, color: line),
+                _alertSwitch(
+                  '발주 필요 알림',
+                  '상품 발주가 필요한 시점에',
+                  Icons.shopping_cart_outlined,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, color: Color(0xFF3182F6), size: 18),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '설정은 이 기기에 저장됩니다. 실제 푸시 알림을 받으려면 별도의 알림 발송 기능이 필요합니다.',
+                    style: TextStyle(fontSize: 11, height: 1.5, color: ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _alertSwitch(String title, String subtitle, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Icon(icon, color: const Color(0xFF697386), size: 21),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1B2B45),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF697386),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: _settings[title] ?? false,
+            activeThumbColor: const Color(0xFF3182F6),
+            onChanged: (value) => _saveSettings(title, value),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ReportSettingsScreen extends StatefulWidget {
+  const ReportSettingsScreen({super.key});
+
+  @override
+  State<ReportSettingsScreen> createState() => _ReportSettingsScreenState();
+}
+
+class _ReportSettingsScreenState extends State<ReportSettingsScreen> {
+  static const _enabledKey = 'cafeon_report_enabled';
+  static const _periodKey = 'cafeon_report_period';
+  static const _dayKey = 'cafeon_report_day';
+  static const _itemsKey = 'cafeon_report_items';
+
+  bool _enabled = true;
+  String _period = '매주';
+  String _day = '월요일';
+
+  final Map<String, bool> _items = {
+    '매출 분석': true,
+    '인기 메뉴 분석': true,
+    '재고 및 발주 분석': true,
+    'AI 운영 제안': true,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    if (!mounted) return;
+
+    setState(() {
+      _enabled = prefs.getBool(_enabledKey) ?? true;
+      _period = prefs.getString(_periodKey) ?? '매주';
+      _day = prefs.getString(_dayKey) ?? '월요일';
+
+      final savedItems = prefs.getStringList(_itemsKey);
+      if (savedItems != null) {
+        for (final key in _items.keys.toList()) {
+          _items[key] = savedItems.contains(key);
+        }
+      }
+    });
+  }
+
+  Future<void> _saveSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setBool(_enabledKey, _enabled);
+    await prefs.setString(_periodKey, _period);
+    await prefs.setString(_dayKey, _day);
+    await prefs.setStringList(
+      _itemsKey,
+      _items.entries
+          .where((entry) => entry.value)
+          .map((entry) => entry.key)
+          .toList(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF1B2B45);
+    const muted = Color(0xFF697386);
+    const line = Color(0xFFE8EDF4);
+    const bg = Color(0xFFF4F7FB);
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: bg,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: ink),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '보고서 설정',
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: line),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2FF),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.description_outlined,
+                    color: Color(0xFF3182F6),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'AI 운영 보고서',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: ink,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '매장 운영 데이터를 한눈에 확인하세요.',
+                        style: TextStyle(fontSize: 11, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _enabled,
+                  activeThumbColor: const Color(0xFF3182F6),
+                  onChanged: (value) {
+                    setState(() => _enabled = value);
+                    _saveSettings();
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            '보고서 생성 주기',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '생성 주기',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: ['매일', '매주', '매월'].map((value) {
+                    final selected = _period == value;
+                    return ChoiceChip(
+                      label: Text(value),
+                      selected: selected,
+                      selectedColor: const Color(0xFFEAF2FF),
+                      labelStyle: TextStyle(
+                        color: selected ? const Color(0xFF3182F6) : muted,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _period = value);
+                        _saveSettings();
+                      },
+                    );
+                  }).toList(),
+                ),
+                if (_period == '매주') ...[
+                  const SizedBox(height: 20),
+                  const Text(
+                    '발송 요일',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _day,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                    ),
+                    items: ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일']
+                        .map((day) {
+                          return DropdownMenuItem(value: day, child: Text(day));
+                        })
+                        .toList(),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _day = value);
+                      _saveSettings();
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            '보고서 포함 항목',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '보고서에 포함할 분석 내용을 선택하세요.',
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              children: _items.keys.map((key) {
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.trailing,
+                  activeColor: const Color(0xFF3182F6),
+                  title: Text(
+                    key,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  value: _items[key],
+                  onChanged: (value) {
+                    setState(() => _items[key] = value ?? false);
+                    _saveSettings();
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, color: Color(0xFF3182F6), size: 18),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '현재 설정은 기기에 저장됩니다. 실제 보고서 자동 생성 및 발송 기능은 별도 서버 연동이 필요합니다.',
+                    style: TextStyle(fontSize: 11, height: 1.5, color: ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class InquiryScreen extends StatefulWidget {
+  const InquiryScreen({super.key});
+
+  @override
+  State<InquiryScreen> createState() => _InquiryScreenState();
+}
+
+class _InquiryScreenState extends State<InquiryScreen> {
+  String _category = '서비스 이용 문의';
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _contentController = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  void _submitInquiry() {
+    if (_titleController.text.trim().isEmpty ||
+        _contentController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('제목과 문의 내용을 입력해 주세요.')));
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('문의 내용이 작성되었습니다. 실제 전송 기능은 준비 중입니다.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF1B2B45);
+    const muted = Color(0xFF697386);
+    const line = Color(0xFFE8EDF4);
+    const bg = Color(0xFFF4F7FB);
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: bg,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: ink),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '문의하기',
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text(
+            '무엇을 도와드릴까요?',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '서비스 이용 중 궁금한 점이나 불편한 점을 남겨주세요.',
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            '문의 유형',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _category,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+            ),
+            items: ['서비스 이용 문의', '데이터 오류 문의', '기능 개선 제안', '기타 문의'].map((value) {
+              return DropdownMenuItem(value: value, child: Text(value));
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => _category = value);
+              }
+            },
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            '제목',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _titleController,
+            decoration: InputDecoration(
+              hintText: '문의 제목을 입력해 주세요.',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            '문의 내용',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _contentController,
+            maxLines: 7,
+            decoration: InputDecoration(
+              hintText: '문의하실 내용을 자세히 작성해 주세요.',
+              alignLabelWithHint: true,
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: line),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _submitInquiry,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF3182F6),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                elevation: 0,
+              ),
+              child: const Text(
+                '문의 작성',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Center(
+            child: Text(
+              '현재 문의 내용 작성 화면입니다. 실제 전송 기능은 준비 중입니다.',
+              style: TextStyle(fontSize: 10, color: muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ConnectionStatusScreen extends StatelessWidget {
+  const ConnectionStatusScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      ('POS 데이터', '매출 및 주문 데이터 연동', Icons.point_of_sale),
+      ('리뷰 데이터', '고객 리뷰 데이터 연동', Icons.rate_review_outlined),
+      ('재고 데이터', '재고 및 발주 데이터 연동', Icons.inventory_2_outlined),
+      ('외부 데이터', '날씨·주소·학사일정·공휴일 데이터 연동', Icons.cloud_outlined),
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FB),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: const Color(0xFFF4F7FB),
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Color(0xFF1B2B45)),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '연결 상태',
+                  style: TextStyle(
+                    color: Color(0xFF1B2B45),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '데이터 연결 현황',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1B2B45),
+                  ),
+                ),
+                SizedBox(height: 12),
+                Text(
+                  '4개 중 4개 연결됨',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF3182F6),
+                  ),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  '연결된 데이터 서비스를 확인할 수 있습니다.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF697386)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const Text(
+            '연결 서비스',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1B2B45),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...items.map(
+            (item) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Icon(item.$3, color: const Color(0xFF697386), size: 23),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.$1,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1B2B45),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.$2,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF697386),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Text(
+                    '연결됨',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF697386),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ReportScreen extends StatefulWidget {
   final int storeId;
   final BusinessDataService businessService;
@@ -3706,6 +4941,507 @@ class ReportScreen extends StatefulWidget {
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class StoreEditScreen extends StatefulWidget {
+  final int storeId;
+  final BusinessDataService businessService;
+
+  const StoreEditScreen({
+    super.key,
+    required this.storeId,
+    required this.businessService,
+  });
+
+  @override
+  State<StoreEditScreen> createState() => _StoreEditScreenState();
+}
+
+class _StoreEditScreenState extends State<StoreEditScreen> {
+  final _formKey = GlobalKey<FormState>();
+
+  final _nameController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _businessNumberController = TextEditingController();
+
+  bool _isLoading = true;
+  bool _isSaving = false;
+  String? _error;
+  List<Map<String, dynamic>> _menus = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _addressController.dispose();
+    _phoneController.dispose();
+    _businessNumberController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final store = await widget.businessService.getStore(widget.storeId);
+      final menus = await widget.businessService.getMenus(widget.storeId);
+
+      if (!mounted) return;
+
+      setState(() {
+        _nameController.text = store['name']?.toString() ?? '';
+        _addressController.text = store['address']?.toString() ?? '';
+        _phoneController.text = store['phone']?.toString() ?? '';
+        _businessNumberController.text =
+            store['business_number']?.toString() ?? '';
+        _menus = menus;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _saveStore() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+
+    try {
+      final result = await widget.businessService.updateStore(widget.storeId, {
+        'name': _nameController.text.trim(),
+        'address': _addressController.text.trim(),
+        'phone': _phoneController.text.trim(),
+        'business_number': _businessNumberController.text.trim(),
+      });
+
+      if (!mounted) return;
+
+      setState(() => _isSaving = false);
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('매장 정보가 저장되었습니다.')));
+
+      // 매장명 변경 결과를 마이 페이지로 전달
+      Navigator.pop(context, result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('저장 실패: $e')));
+    }
+  }
+
+  Future<void> _reloadMenus() async {
+    final menus = await widget.businessService.getMenus(widget.storeId);
+
+    if (!mounted) return;
+
+    setState(() => _menus = menus);
+  }
+
+  Future<void> _saveMenu(
+    Map<String, dynamic> values, {
+    Map<String, dynamic>? menu,
+  }) async {
+    try {
+      if (menu == null) {
+        await widget.businessService.createMenu(widget.storeId, values);
+      } else {
+        await widget.businessService.updateMenu(
+          widget.storeId,
+          int.parse(menu['id'].toString()),
+          values,
+        );
+      }
+
+      await _reloadMenus();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(menu == null ? '메뉴가 추가되었습니다.' : '메뉴가 수정되었습니다.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('메뉴 저장 실패: $e')));
+    }
+  }
+
+  Future<void> _showMenuDialog({Map<String, dynamic>? menu}) async {
+    final formKey = GlobalKey<FormState>();
+
+    String name = menu?['name']?.toString() ?? '';
+    String category = menu?['category']?.toString() ?? '';
+    String priceText = menu?['price']?.toString() ?? '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(menu == null ? '메뉴 추가' : '메뉴 수정'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  decoration: const InputDecoration(labelText: '메뉴명'),
+                  onSaved: (value) {
+                    name = value?.trim() ?? '';
+                  },
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? '메뉴명을 입력해 주세요.'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: category,
+                  decoration: const InputDecoration(
+                    labelText: '카테고리',
+                    hintText: '예: 커피, 음료, 디저트',
+                  ),
+                  onSaved: (value) {
+                    category = value?.trim() ?? '';
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: priceText,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '판매 가격',
+                    suffixText: '원',
+                  ),
+                  onSaved: (value) {
+                    priceText = value?.trim() ?? '';
+                  },
+                  validator: (value) {
+                    final price = int.tryParse(value ?? '');
+
+                    if (price == null || price <= 0) {
+                      return '올바른 가격을 입력해 주세요.';
+                    }
+
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('취소'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+
+              formKey.currentState!.save();
+
+              final values = {
+                'name': name,
+                'category': category,
+                'price': int.parse(priceText),
+              };
+
+              Navigator.pop(dialogContext);
+              _saveMenu(values, menu: menu);
+            },
+            child: const Text('저장'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inputField(
+    String label,
+    TextEditingController controller, {
+    TextInputType? keyboardType,
+    bool required = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: const Color(0xFFF8FAFC),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+        ),
+        validator: required
+            ? (value) => value == null || value.trim().isEmpty
+                  ? '$label을(를) 입력해 주세요.'
+                  : null
+            : null,
+      ),
+    );
+  }
+
+  Widget _sectionCard({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FB),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Column(
+          children: [
+            const SizedBox(height: 30),
+            SizedBox(
+              height: 56,
+              child: AppBar(
+                backgroundColor: const Color(0xFFF4F7FB),
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Color(0xFF1B2B45)),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                title: const Text(
+                  '매장 정보 수정',
+                  style: TextStyle(
+                    color: Color(0xFF1B2B45),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 40,
+                      color: Colors.redAccent,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _loadData,
+                      child: const Text('다시 불러오기'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  const Text(
+                    '매장 기본 정보',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1B2B45),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _sectionCard(
+                    child: Column(
+                      children: [
+                        _inputField('매장명', _nameController, required: true),
+                        _inputField('매장 주소', _addressController),
+                        _inputField(
+                          '전화번호',
+                          _phoneController,
+                          keyboardType: TextInputType.phone,
+                        ),
+                        _inputField(
+                          '사업자등록번호',
+                          _businessNumberController,
+                          keyboardType: TextInputType.number,
+                        ),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: _isSaving ? null : _saveStore,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF3182F6),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: _isSaving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    '매장 정보 저장',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        '메뉴 관리',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1B2B45),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showMenuDialog(),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('메뉴 추가'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_menus.isEmpty)
+                    _sectionCard(
+                      child: const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Text(
+                            '등록된 메뉴가 없습니다.',
+                            style: TextStyle(color: Color(0xFF697386)),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    ..._menus.map((menu) {
+                      final active = menu['is_active'] != false;
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 9),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 15,
+                          vertical: 13,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.local_cafe_outlined,
+                              color: Color(0xFF697386),
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    menu['name']?.toString() ?? '',
+                                    style: const TextStyle(
+                                      color: Color(0xFF1B2B45),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${menu['category'] ?? '미분류'} · '
+                                    '${menu['price'] ?? 0}원',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF697386),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              active ? '판매 중' : '판매 중지',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: active
+                                    ? const Color(0xFF15956F)
+                                    : Colors.grey,
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => _showMenuDialog(menu: menu),
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 19,
+                                color: Color(0xFF697386),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  const SizedBox(height: 20),
+                ],
+              ),
+            ),
+    );
+  }
 }
 
 class _ReportScreenState extends State<ReportScreen> {
@@ -3726,88 +5462,84 @@ class _ReportScreenState extends State<ReportScreen> {
     _loadReportData();
   }
 
-  
-Future<void> _loadReportData() async {
-  try {
-    final data = await widget.businessService.getSales(
-      widget.storeId,
-      granularity: 'day',
-    );
+  Future<void> _loadReportData() async {
+    try {
+      final data = await widget.businessService.getSales(
+        widget.storeId,
+        granularity: 'day',
+      );
 
-    // 실제 오늘 날짜를 리포트 기준일로 사용
-    final now = DateTime.now();
-    final reportDate = DateTime(now.year, now.month, now.day);
+      // 실제 오늘 날짜를 리포트 기준일로 사용
+      final now = DateTime.now();
+      final reportDate = DateTime(now.year, now.month, now.day);
 
-    final targetDate =
-        '${reportDate.year.toString().padLeft(4, '0')}-'
-        '${reportDate.month.toString().padLeft(2, '0')}-'
-        '${reportDate.day.toString().padLeft(2, '0')}';
+      final targetDate =
+          '${reportDate.year.toString().padLeft(4, '0')}-'
+          '${reportDate.month.toString().padLeft(2, '0')}-'
+          '${reportDate.day.toString().padLeft(2, '0')}';
 
-    final series = data['series'];
-    Map<String, dynamic>? todayData;
+      final series = data['series'];
+      Map<String, dynamic>? todayData;
 
-    // 매출 데이터 중 오늘 날짜와 일치하는 항목만 찾기
-    if (series is List) {
-      for (final item in series) {
-        if (item is Map) {
-          final itemDate = item['period_start']?.toString() ?? '';
+      // 매출 데이터 중 오늘 날짜와 일치하는 항목만 찾기
+      if (series is List) {
+        for (final item in series) {
+          if (item is Map) {
+            final itemDate = item['period_start']?.toString() ?? '';
 
-          if (itemDate.startsWith(targetDate)) {
-            todayData = Map<String, dynamic>.from(item);
-            break;
+            if (itemDate.startsWith(targetDate)) {
+              todayData = Map<String, dynamic>.from(item);
+              break;
+            }
           }
         }
       }
+
+      final sales = todayData == null
+          ? null
+          : int.tryParse(todayData['sales']?.toString() ?? '');
+
+      final orders = todayData == null
+          ? null
+          : int.tryParse(todayData['order_count']?.toString() ?? '');
+
+      final averageTicket = todayData == null
+          ? null
+          : int.tryParse(todayData['average_ticket']?.toString() ?? '');
+
+      // 리뷰도 실제 오늘 날짜 기준으로 조회
+      final reviewData = await widget.businessService.getReviewReport(
+        widget.storeId,
+        period: 'daily',
+        date: reportDate,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _reportDate = reportDate;
+        _sales = sales;
+        _orders = orders;
+        _averageTicket = averageTicket;
+        _reviewReport = reviewData;
+        _isLoading = false;
+        _isReviewReportLoading = false;
+      });
+
+      debugPrint('리포트 기준 날짜: $reportDate');
+      debugPrint('오늘 매출 데이터: $todayData');
+      debugPrint('고객 반응 API 응답: $reviewData');
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = error.toString();
+        _reviewReportError = error.toString();
+        _isLoading = false;
+        _isReviewReportLoading = false;
+      });
     }
-
-    final sales = todayData == null
-        ? null
-        : int.tryParse(todayData['sales']?.toString() ?? '');
-
-    final orders = todayData == null
-        ? null
-        : int.tryParse(todayData['order_count']?.toString() ?? '');
-
-    final averageTicket = todayData == null
-        ? null
-        : int.tryParse(
-            todayData['average_ticket']?.toString() ?? '',
-          );
-
-    // 리뷰도 실제 오늘 날짜 기준으로 조회
-    final reviewData = await widget.businessService.getReviewReport(
-      widget.storeId,
-      period: 'daily',
-      date: reportDate,
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      _reportDate = reportDate;
-      _sales = sales;
-      _orders = orders;
-      _averageTicket = averageTicket;
-      _reviewReport = reviewData;
-      _isLoading = false;
-      _isReviewReportLoading = false;
-    });
-
-    debugPrint('리포트 기준 날짜: $reportDate');
-    debugPrint('오늘 매출 데이터: $todayData');
-    debugPrint('고객 반응 API 응답: $reviewData');
-  } catch (error) {
-    if (!mounted) return;
-
-    setState(() {
-      _error = error.toString();
-      _reviewReportError = error.toString();
-      _isLoading = false;
-      _isReviewReportLoading = false;
-    });
   }
-}
-
 
   Widget _reviewSummaryCard() {
     final report = _reviewReport;
@@ -5262,5 +6994,509 @@ class WeeklySalesPainter extends CustomPainter {
         oldDelegate.forecast != forecast ||
         oldDelegate.todayIndex != todayIndex ||
         oldDelegate.hoveredIndex != hoveredIndex;
+  }
+}
+
+class ReportArchiveScreen extends StatefulWidget {
+  const ReportArchiveScreen({super.key});
+
+  @override
+  State<ReportArchiveScreen> createState() => _ReportArchiveScreenState();
+}
+
+class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
+  String _period = '주간';
+  int _selectedYear = 2026;
+  int _selectedMonth = 9;
+
+  final List<int> _years = [2024, 2025, 2026];
+
+  final List<Map<String, String>> _weeks = [
+    {'title': '1주차', 'date': '08.31 ~ 09.06'},
+    {'title': '2주차', 'date': '09.07 ~ 09.13'},
+    {'title': '3주차', 'date': '09.14 ~ 09.20'},
+    {'title': '4주차', 'date': '09.21 ~ 09.27'},
+    {'title': '5주차', 'date': '09.28 ~ 10.04'},
+  ];
+
+  void _openReport(String title, String description) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ReportArchiveDetailScreen(title: title, description: description),
+      ),
+    );
+  }
+
+  Widget _periodTab(String label) {
+    final selected = _period == label;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _period = label;
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFF1F1F1) : Colors.transparent,
+            borderRadius: BorderRadius.circular(30),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? ink : muted,
+              fontSize: 15,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  Widget _dropdownBox({
+    required int value,
+    required List<int> items,
+    required ValueChanged<int?> onChanged,
+    required String suffix,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFD8D8D8)),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: value,
+          isExpanded: true,
+          borderRadius: BorderRadius.circular(15),
+          icon: const Icon(Icons.keyboard_arrow_down, color: muted),
+          items: items.map((item) {
+            return DropdownMenuItem<int>(
+              value: item,
+              child: Text(
+                '$item$suffix',
+                style: const TextStyle(color: ink, fontSize: 15),
+              ),
+            );
+          }).toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _weeklyCard(Map<String, String> week) {
+    final title = '${_selectedMonth}월 ${week['title']}';
+
+    return _reportCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: muted, size: 23),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            week['date']!,
+            style: const TextStyle(color: muted, fontSize: 13),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            '주간 매출 · 메뉴 판매 · 리뷰 · 운영 분석',
+            style: TextStyle(color: muted, fontSize: 13),
+          ),
+        ],
+      ),
+      onTap: () => _openReport(
+        '$_selectedYear년 $title 주간 리포트',
+        '${week['date']} 기간의 매출과 매장 운영 현황입니다.',
+      ),
+    );
+  }
+
+  Widget _reportCard({required Widget child, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(17),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: line),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _monthlyCard() {
+    return _reportCard(
+      onTap: () => _openReport(
+        '$_selectedYear년 $_selectedMonth월 월간 운영 리포트',
+        '$_selectedMonth월 전체 매출과 메뉴, 고객 반응 및 경영 성과',
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _exampleBadge('리포트 예시', const Color(0xFFE5F2E5)),
+          const SizedBox(height: 13),
+          Text(
+            '$_selectedYear년 $_selectedMonth월 월간 운영 리포트',
+            style: const TextStyle(
+              color: ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(
+            '$_selectedMonth월 전체 매출과 메뉴, 고객 반응 및 경영 성과',
+            style: const TextStyle(color: muted, fontSize: 14),
+          ),
+          const SizedBox(height: 18),
+          const Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '리포트 보기  →',
+              style: TextStyle(
+                color: blue,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _yearlyCard() {
+    return _reportCard(
+      onTap: () => _openReport(
+        '$_selectedYear년 연간 경영 결산',
+        '연간 매출 추이와 인기 메뉴, 고객 변화 및 경영 전략',
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _exampleBadge('연간 결산', const Color(0xFFEDE4FA)),
+          const SizedBox(height: 13),
+          Text(
+            '$_selectedYear년 연간 경영 결산',
+            style: const TextStyle(
+              color: ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            '연간 매출 추이 · 인기 메뉴 · 고객 변화 · 경영 전략',
+            style: TextStyle(color: muted, fontSize: 14),
+          ),
+          const SizedBox(height: 18),
+          const Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '리포트 보기  →',
+              style: TextStyle(
+                color: blue,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _exampleBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAFAFA),
+
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 30),
+          child: AppBar(
+            toolbarHeight: 56,
+            backgroundColor: const Color(0xFFFAFAFA),
+            foregroundColor: ink,
+            elevation: 0,
+            title: const Text(
+              '보고서',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ),
+
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '원하는 기간의 매장 운영 리포트를 확인하세요.',
+              style: TextStyle(color: muted, fontSize: 15),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [_periodTab('주간'), _periodTab('월간'), _periodTab('연간')],
+            ),
+            const SizedBox(height: 22),
+
+            if (_period == '주간') ...[
+              _sectionTitle('조회할 월'),
+              _dropdownBox(
+                value: _selectedMonth,
+                items: List.generate(12, (index) => index + 1),
+                suffix: '월',
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedMonth = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 18),
+              _sectionTitle('$_selectedYear년 $_selectedMonth월 주간 리포트'),
+              ..._weeks.map(_weeklyCard),
+            ],
+
+            if (_period == '월간') ...[
+              _sectionTitle('조회할 연도 및 월'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdownBox(
+                      value: _selectedYear,
+                      items: _years,
+                      suffix: '년',
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _selectedYear = value);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _dropdownBox(
+                      value: _selectedMonth,
+                      items: List.generate(12, (index) => index + 1),
+                      suffix: '월',
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _selectedMonth = value);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              _monthlyCard(),
+            ],
+
+            if (_period == '연간') ...[
+              _sectionTitle('조회할 연도'),
+              _dropdownBox(
+                value: _selectedYear,
+                items: _years,
+                suffix: '년',
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedYear = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 18),
+              _yearlyCard(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ReportArchiveDetailScreen extends StatelessWidget {
+  final String title;
+  final String description;
+
+  const ReportArchiveDetailScreen({
+    super.key,
+    required this.title,
+    required this.description,
+  });
+
+  Widget _detailItem(String title, String value, String caption) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(color: muted, fontSize: 13)),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(caption, style: const TextStyle(color: muted, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAFAFA),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(86),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 30),
+          child: AppBar(
+            toolbarHeight: 56,
+            title: const Text('운영 리포트'),
+            backgroundColor: const Color(0xFFFAFAFA),
+            foregroundColor: ink,
+            elevation: 0,
+          ),
+        ),
+      ),
+
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: ink,
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              description,
+              style: const TextStyle(color: muted, fontSize: 14),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              '주요 운영 지표',
+              style: TextStyle(
+                color: ink,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 13),
+            _detailItem('총 매출', '₩4,285,000', '이전 기간 대비 8.5% 증가'),
+            _detailItem('총 주문 수', '682건', '하루 평균 약 22건'),
+            _detailItem('평균 객단가', '₩6,283', '주요 메뉴 판매 기준'),
+            _detailItem('인기 메뉴', '아메리카노', '전체 메뉴 중 가장 높은 판매량'),
+            _detailItem('고객 반응', '긍정 82%', '예시 리뷰 분석 결과'),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F5FF),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '운영 인사이트',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '인기 메뉴의 재고를 미리 확인하고, 주문이 많은 시간대에 맞춰 재료와 인력을 준비해 보세요.',
+                    style: TextStyle(color: muted, fontSize: 13, height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 15),
+          ],
+        ),
+      ),
+    );
   }
 }
