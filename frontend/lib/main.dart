@@ -2736,12 +2736,6 @@ class _CafeHomeState extends State<CafeHome> {
               .map((item) => Map<String, dynamic>.from(item))
               .toList()
         : <Map<String, dynamic>>[];
-
-    final rawSources = _reviewData?['sources'];
-    final sources = rawSources is List
-        ? rawSources.map((item) => item.toString()).toList()
-        : <String>[];
-
     final totalReviews = menus.fold<int>(
       0,
       (sum, item) => sum + ((item['review_count'] as num?)?.toInt() ?? 0),
@@ -2835,13 +2829,6 @@ class _CafeHomeState extends State<CafeHome> {
                     Expanded(child: _metricCell('메뉴별 리뷰 합계', '$totalReviews건')),
                   ],
                 ),
-                if (sources.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '데이터 출처: ${sources.join(', ')}',
-                    style: const TextStyle(fontSize: 11, color: muted),
-                  ),
-                ],
               ],
             ],
           ),
@@ -3025,14 +3012,6 @@ class _CafeHomeState extends State<CafeHome> {
               ),
             );
           }),
-
-        if (_reviewData?['notice'] != null) ...[
-          const SizedBox(height: 14),
-          Text(
-            _reviewData!['notice'].toString(),
-            style: const TextStyle(fontSize: 11, color: muted, height: 1.5),
-          ),
-        ],
       ],
     );
   }
