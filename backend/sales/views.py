@@ -22,6 +22,11 @@ from .services import analytics, forecasting, queries
 from django.utils import timezone
 from .services.daily_insights import build_daily_insights
 from .services.monthly_report import build_monthly_report
+from weatherdata.models import (
+    WeatherDatum,
+    WeatherForecastPublication,
+    WeatherLocation,
+)
 from .services.daily_report import build_daily_report
 
 MAX_RANGE_DAYS = 1100
@@ -186,6 +191,136 @@ class HomeSummaryView(StoreAnalysisView):
             ),
 
             "daily_insights": daily_insights,
+        })
+
+
+class DailyWeatherReportView(StoreAnalysisView):
+    """Weather and menu demand for the signed-in owner's first store."""
+
+    def get(self, request):
+        store_id = request.query_params.get("store_id")
+        if store_id:
+            try:
+                store = self.get_store(int(store_id))
+            except (TypeError, ValueError):
+                raise serializers.ValidationError({"store_id": "매장 번호가 올바르지 않습니다."})
+        else:
+            stores = Store.objects.order_by("id")
+            if not request.user.is_staff:
+                stores = stores.filter(owner=request.user)
+            store = stores.first()
+            if store is None:
+                raise Http404
+
+        today = timezone.localdate()
+        now = timezone.now()
+        weather = None
+        location = WeatherLocation.objects.filter(store=store).first()
+
+        if location is not None:
+            publication = (
+                WeatherForecastPublication.objects
+                .filter(
+                    location=location,
+                    dataset_type="short_forecast",
+                    issued_at__lte=now,
+                    collection_runs__status="succeeded",
+                )
+                .order_by("-issued_at", "-pk")
+                .first()
+            )
+
+            if publication is not None:
+                local_start = timezone.make_aware(
+                    datetime.combine(today, datetime.min.time())
+                )
+                local_end = local_start + timedelta(days=1)
+                rows = list(
+                    WeatherDatum.objects.filter(
+                        forecast_publication=publication,
+                        valid_at__gte=local_start,
+                        valid_at__lt=local_end,
+                        quality_status="valid",
+                        variable__in=(
+                            "temperature",
+                            "precipitation_probability",
+                            "precipitation_type",
+                            "sky_condition",
+                        ),
+                    ).order_by("valid_at")
+                )
+
+                numeric = {}
+                for row in rows:
+                    if row.value_numeric is not None:
+                        numeric.setdefault(row.variable, []).append(
+                            float(row.value_numeric)
+                        )
+
+                sky_codes = [
+                    row.value_text for row in rows
+                    if row.variable == "sky_condition" and row.value_text
+                ]
+                precip_types = [
+                    row.value_text for row in rows
+                    if row.variable == "precipitation_type" and row.value_text
+                ]
+
+                if rows:
+                    sky_code = max(set(sky_codes), key=sky_codes.count) if sky_codes else None
+                    precip_code = max(set(precip_types), key=precip_types.count) if precip_types else "0"
+                    condition = {
+                        "1": "맑음",
+                        "3": "구름 많음",
+                        "4": "흐림",
+                    }.get(sky_code, "날씨 정보 확인 중")
+                    if precip_code in {"1", "2", "4"}:
+                        condition = "비 소식"
+                    elif precip_code == "3":
+                        condition = "눈 소식"
+
+                    temperatures = numeric.get("temperature", [])
+                    probabilities = numeric.get("precipitation_probability", [])
+                    loc_label = getattr(location, "name", None) or getattr(location, "region_name", None) or "서울"
+                    weather = {
+                        "location_name": loc_label,
+                        "condition": condition,
+                        "temperature_min": min(temperatures) if temperatures else None,
+                        "temperature_max": max(temperatures) if temperatures else None,
+                        "precipitation_probability": max(probabilities) if probabilities else None,
+                        "issued_at": publication.issued_at,
+                        "source": "kma_short_forecast",
+                    }
+
+        menu_rows = ForecastValue.objects.filter(
+            run__store=store,
+            run__status=ForecastRun.Status.COMPLETED,
+            target_date=today,
+            granularity=ForecastValue.Granularity.MENU,
+            metric=ForecastValue.Metric.QUANTITY,
+        ).select_related("menu")
+        latest_run_id = (
+            menu_rows.order_by("-run__generated_at", "-run_id")
+            .values_list("run_id", flat=True)
+            .first()
+        )
+        recommendations = []
+        if latest_run_id is not None:
+            recommendations = [
+                {
+                    "menu_name": row.menu.name,
+                    "serving_temperature": row.serving_temperature,
+                    "expected_quantity": round(float(row.predicted_value), 1),
+                }
+                for row in menu_rows.filter(run_id=latest_run_id)
+                .order_by("-predicted_value", "menu__name")[:3]
+            ]
+
+        return Response({
+            "store_id": store.pk,
+            "today": today.isoformat(),
+            "weather": weather,
+            "recommended_menus": recommendations,
         })
 
 class SalesSeriesView(StoreAnalysisView):

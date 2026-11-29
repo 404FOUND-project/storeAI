@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    DailyWeatherReportView,
     HomeSummaryView,
     MonthlyReportView,
     SalesSummaryView,
@@ -21,6 +22,7 @@ from .views import (
 app_name = 'sales'
 
 urlpatterns = [
+    path("daily-report/", DailyWeatherReportView.as_view(), name="daily-weather-report"),
     path('summary/', SalesSummaryView.as_view(), name='sales-summary'),
     path('stores/<int:store_id>/analysis/sales/', SalesSeriesView.as_view(), name='analysis-sales'),
     path('stores/<int:store_id>/analysis/patterns/', SalesPatternView.as_view(), name='analysis-patterns'),

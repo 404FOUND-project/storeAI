@@ -330,6 +330,7 @@ class _CafeHomeState extends State<CafeHome> {
   String? _salesComparisonError;
 
   Map<String, dynamic>? _menuSalesAnalysisData;
+  Map<String, dynamic>? _dailyWeatherReportData;
   bool _isMenuSalesAnalysisLoading = false;
   String? _menuSalesAnalysisError;
   Map<String, dynamic>? _reviewData;
@@ -492,6 +493,26 @@ class _CafeHomeState extends State<CafeHome> {
 
       _loadInventoryData(storeId);
       _loadSetRecommendationData(storeId);
+      () async {
+        try {
+          final raw = await _businessService.get('/sales/daily-report/?store_id=$storeId');
+          if (!mounted) return;
+          if (raw is Map) {
+            setState(() {
+              _dailyWeatherReportData = Map<String, dynamic>.from(raw);
+            });
+          }
+        } catch (_) {}
+      }();
+      () async {
+        try {
+          final rawMenus = await _businessService.getMenuSalesAnalysis(storeId);
+          if (!mounted) return;
+          setState(() {
+            _menuSalesAnalysisData = rawMenus;
+          });
+        } catch (_) {}
+      }();
     } catch (error) {
       if (!mounted) return;
 
@@ -886,7 +907,111 @@ class _CafeHomeState extends State<CafeHome> {
           _storeName ?? '매장 운영 현황을 확인해 보세요',
           style: const TextStyle(fontSize: 13, color: muted),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
+        Builder(
+          builder: (context) {
+            final report = _dailyWeatherReportData;
+            final w = report?['weather'] is Map
+                ? Map<String, dynamic>.from(report!['weather'])
+                : <String, dynamic>{};
+            final cond = (w['condition'] ?? '맑음').toString().trim();
+            final loc = (w['location_name'] ?? '서울').toString().trim();
+            final popRaw = w['precipitation_probability'];
+            final popText = popRaw == null ? '10%' : '${popRaw.toString().replaceAll('%', '')}%';
+            final tMax = w['temperature_max'];
+            final tMin = w['temperature_min'];
+            final tempNum = tMax is num
+                ? tMax.round()
+                : (tMin is num ? tMin.round() : 12);
+            final isRainy = cond.contains('비') || cond.contains('소나기') || cond.contains('눈');
+            final guideText = isRainy
+                ? '비·눈 예보가 있어요. 따뜻한 음료와 우산·매장 동선 정리를 미리 준비해 보세요.'
+                : (cond.contains('맑')
+                    ? '맑은 날씨예요. 시원한 음료와 창가·홀 좌석 컨디션을 미리 챙겨두세요.'
+                    : '오늘 날씨 흐름에 맞춰 인기 음료와 디저트 준비량을 점검해 보세요.');
+
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isRainy ? Icons.umbrella_rounded : Icons.wb_sunny_rounded,
+                            color: isRainy ? blue : const Color(0xFFF59E0B),
+                            size: 26,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '$tempNum°',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                cond.isEmpty ? '맑음' : cond,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: ink,
+                                ),
+                              ),
+                              Text(
+                                '$loc · 오늘 날씨',
+                                style: const TextStyle(fontSize: 11, color: muted),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text(
+                            '강수확률',
+                            style: TextStyle(fontSize: 11, color: muted),
+                          ),
+                          Text(
+                            popText,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Divider(height: 1, color: line),
+                  const SizedBox(height: 7),
+                  Text(
+                    guideText,
+                    style: const TextStyle(fontSize: 11, color: muted),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
 
         if (_isBusinessLoading)
           const Center(
@@ -934,7 +1059,7 @@ class _CafeHomeState extends State<CafeHome> {
         else ...[
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -944,12 +1069,12 @@ class _CafeHomeState extends State<CafeHome> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: conditionColor.withValues(alpha: 0.20),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
+                  color: conditionColor.withValues(alpha: 0.18),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
@@ -961,8 +1086,8 @@ class _CafeHomeState extends State<CafeHome> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
+                        horizontal: 10,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.22),
@@ -972,7 +1097,7 @@ class _CafeHomeState extends State<CafeHome> {
                         'AI DAILY REPORT',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 11,
+                          fontSize: 10,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -980,39 +1105,39 @@ class _CafeHomeState extends State<CafeHome> {
                     const Icon(
                       Icons.auto_awesome,
                       color: Colors.white,
-                      size: 27,
+                      size: 22,
                     ),
                   ],
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 12),
                 const Text(
                   '오늘의 가게 컨디션은',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
                   conditionTitle.replaceFirst('오늘의 가게 컨디션은 ', ''),
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 25,
-                    height: 1.35,
+                    fontSize: 20,
+                    height: 1.25,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Text(
                   conditionDescription,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 13,
-                    height: 1.5,
+                    fontSize: 12,
+                    height: 1.4,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -1054,7 +1179,242 @@ class _CafeHomeState extends State<CafeHome> {
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
+          Builder(
+            builder: (context) {
+              bool isDessertMenu(Map<String, dynamic> item) {
+                final cat = (item['category'] ?? item['menu_category'] ?? '').toString().toLowerCase();
+                final name = (item['menu_name'] ?? item['name'] ?? item['title'] ?? '').toString().toLowerCase();
+                const keywords = [
+                  'dessert', 'cake', 'bread', 'cookie', 'croissant', 'macaron', 'tart', 'waffle', 'scone', 'pie', 'muffin', 'brownie', 'tiramisu', 'cheesecake', 'gelato', 'ice cream',
+                  '디저트', '케이크', '빵', '쿠키', '크로와상', '크루아상', '마카롱', '타르트', '와플', '스콘', '파이', '머핀', '브라우니', '티라미수', '치즈케이크', '아이스크림', '베이커리', '샌드위치', '토스트', '휘낭시에', '까눌레',
+                ];
+                return keywords.any((k) => cat.contains(k) || name.contains(k));
+              }
+
+              num? extractQty(Map<String, dynamic> item) {
+                for (final k in [
+                  'expected_quantity',
+                  'predicted_quantity',
+                  'quantity',
+                  'total_quantity',
+                  'sales_count',
+                  'count',
+                ]) {
+                  final v = item[k];
+                  if (v is num) return v;
+                  if (v != null) {
+                    final parsed = num.tryParse(v.toString());
+                    if (parsed != null) return parsed;
+                  }
+                }
+                return null;
+              }
+
+              String formatMenuTitle(Map<String, dynamic> item, String fallback) {
+                final name = (item['menu_name'] ?? item['name'] ?? item['title'] ?? '').toString().trim();
+                if (name.isEmpty) return fallback;
+                final qty = extractQty(item);
+                if (qty != null && qty > 0) {
+                  final qtyStr = qty % 1 == 0 ? qty.toInt().toString() : qty.toStringAsFixed(1);
+                  return '$name ($qtyStr개)';
+                }
+                return name;
+              }
+
+              final categoryByName = <String, String>{};
+              final analysisList = <Map<String, dynamic>>[];
+
+              final rawAnalysisMenus = _menuSalesAnalysisData?['menus'];
+              if (rawAnalysisMenus is List) {
+                for (final m in rawAnalysisMenus) {
+                  if (m is Map) {
+                    final item = Map<String, dynamic>.from(m);
+                    analysisList.add(item);
+                    final mName = (item['menu_name'] ?? item['name'] ?? '').toString().trim().toLowerCase();
+                    final mCat = (item['category'] ?? item['menu_category'] ?? '').toString().trim();
+                    if (mName.isNotEmpty && mCat.isNotEmpty) {
+                      categoryByName[mName] = mCat;
+                    }
+                  }
+                }
+              }
+
+              final recommendedList = <Map<String, dynamic>>[];
+              for (final src in [
+                _dailyWeatherReportData?['recommended_menus'],
+                data?['recommended_menus'],
+                data?['top_menus'],
+                daily['recommended_menus'],
+                daily['top_menus'],
+              ]) {
+                if (src is List) {
+                  for (final e in src) {
+                    if (e is Map) {
+                      final item = Map<String, dynamic>.from(e);
+                      final keyName = (item['menu_name'] ?? item['name'] ?? item['title'] ?? '').toString().trim().toLowerCase();
+                      if ((item['category'] == null || item['category'].toString().trim().isEmpty) &&
+                          categoryByName.containsKey(keyName)) {
+                        item['category'] = categoryByName[keyName];
+                      }
+                      recommendedList.add(item);
+                    } else if (e != null && e.toString().trim().isNotEmpty) {
+                      final rawStr = e.toString().trim();
+                      final item = <String, dynamic>{'menu_name': rawStr};
+                      final catMatch = categoryByName[rawStr.toLowerCase()];
+                      if (catMatch != null) item['category'] = catMatch;
+                      recommendedList.add(item);
+                    }
+                  }
+                }
+              }
+
+              final candidates = <Map<String, dynamic>>[
+                ...recommendedList,
+                ...analysisList,
+              ];
+
+              Map<String, dynamic>? pickedDrink;
+              Map<String, dynamic>? pickedDessert;
+              for (final item in candidates) {
+                if (isDessertMenu(item)) {
+                  pickedDessert ??= item;
+                } else {
+                  pickedDrink ??= item;
+                }
+                if (pickedDrink != null && pickedDessert != null) break;
+              }
+
+              final weatherCondText = [
+                _dailyWeatherReportData?['condition'],
+                _dailyWeatherReportData?['weather_condition'],
+                _dailyWeatherReportData?['sky'],
+                data?['condition'],
+                data?['weather_condition'],
+                daily['condition'],
+                daily['weather_condition'],
+              ].map((v) => (v ?? '').toString().toLowerCase()).join(' ');
+              final localIsRainy = weatherCondText.contains('비') ||
+                  weatherCondText.contains('눈') ||
+                  weatherCondText.contains('rain') ||
+                  weatherCondText.contains('snow');
+
+              final drinkLabel = pickedDrink != null
+                  ? formatMenuTitle(pickedDrink, localIsRainy ? '따뜻한 카페라떼' : '아이스 아메리카노')
+                  : (localIsRainy ? '따뜻한 카페라떼' : '아이스 아메리카노');
+              final dessertLabel = pickedDessert != null
+                  ? formatMenuTitle(pickedDessert, '바스크 치즈케이크')
+                  : '바스크 치즈케이크';
+
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: line),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '오늘 잘 팔릴 메뉴',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: ink),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '음료 · 디저트 분류별 추천',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF2FF),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.local_cafe_rounded, color: blue, size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '음료',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: blue),
+                              ),
+                              Text(
+                                drinkLabel,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: ink),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: blue.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            '음료 추천',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: blue),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Divider(height: 1, color: line),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3E4),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.bakery_dining_rounded, color: Color(0xFFB46C08), size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '디저트',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB46C08)),
+                              ),
+                              Text(
+                                dessertLabel,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: ink),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFB46C08).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            '디저트 추천',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB46C08)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
           section('매출 현황', '상세 보기', () => _changeTab(1)),
           const SizedBox(height: 10),
           Row(
