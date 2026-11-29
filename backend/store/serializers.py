@@ -22,8 +22,30 @@ class MyStoreSerializer(serializers.ModelSerializer):
 class MenuSerializer(serializers.ModelSerializer):
     class Meta:
         model = Menu
-        fields = ["id", "source_menu_id", "name", "category", "price", "cost", "is_active"]
-        read_only_fields = ["id"]
+        fields = [
+            "id",
+            "pos_code",
+            "name",
+            "category",
+            "price",
+            "cost",
+            "cost_status",
+            "cost_calculated_at",
+            "is_active",
+            "serving_temperature",
+            "create_at",
+            "update_at",
+        ]
+        read_only_fields = [
+            "id",
+            "pos_code",
+            "cost",
+            "cost_status",
+            "cost_calculated_at",
+            "serving_temperature",
+            "create_at",
+            "update_at",
+        ]
 
     def validate_price(self, value):
         if value <= 0:
