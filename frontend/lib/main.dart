@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -5445,241 +5445,953 @@ class _StoreEditScreenState extends State<StoreEditScreen> {
 }
 
 class _ReportScreenState extends State<ReportScreen> {
-  bool _isLoading = true;
+  bool _loading = true;
+  bool _refreshing = false;
   String? _error;
-  DateTime? _reportDate;
-  int? _sales;
-  int? _orders;
-  int? _averageTicket;
-
-  Map<String, dynamic>? _reviewReport;
-  bool _isReviewReportLoading = true;
-  String? _reviewReportError;
+  Map<String, dynamic> _report = {};
 
   @override
   void initState() {
     super.initState();
-    _loadReportData();
+    _loadReport();
   }
 
-  Future<void> _loadReportData() async {
+  Future<void> _loadReport() async {
+    final hasReport = _report.isNotEmpty;
+
+    setState(() {
+      _loading = !hasReport;
+      _refreshing = hasReport;
+      _error = null;
+    });
+
     try {
-      final data = await widget.businessService.getSales(
-        widget.storeId,
-        granularity: 'day',
-      );
-
-      // 실제 오늘 날짜를 리포트 기준일로 사용
       final now = DateTime.now();
-      final reportDate = DateTime(now.year, now.month, now.day);
-
-      final targetDate =
-          '${reportDate.year.toString().padLeft(4, '0')}-'
-          '${reportDate.month.toString().padLeft(2, '0')}-'
-          '${reportDate.day.toString().padLeft(2, '0')}';
-
-      final series = data['series'];
-      Map<String, dynamic>? todayData;
-
-      // 매출 데이터 중 오늘 날짜와 일치하는 항목만 찾기
-      if (series is List) {
-        for (final item in series) {
-          if (item is Map) {
-            final itemDate = item['period_start']?.toString() ?? '';
-
-            if (itemDate.startsWith(targetDate)) {
-              todayData = Map<String, dynamic>.from(item);
-              break;
-            }
-          }
-        }
-      }
-
-      final sales = todayData == null
-          ? null
-          : int.tryParse(todayData['sales']?.toString() ?? '');
-
-      final orders = todayData == null
-          ? null
-          : int.tryParse(todayData['order_count']?.toString() ?? '');
-
-      final averageTicket = todayData == null
-          ? null
-          : int.tryParse(todayData['average_ticket']?.toString() ?? '');
-
-      // 리뷰도 실제 오늘 날짜 기준으로 조회
-      final reviewData = await widget.businessService.getReviewReport(
+      final result = await widget.businessService.getDailyReport(
         widget.storeId,
-        period: 'daily',
-        date: reportDate,
+        date: DateTime(now.year, now.month, now.day),
       );
 
       if (!mounted) return;
 
       setState(() {
-        _reportDate = reportDate;
-        _sales = sales;
-        _orders = orders;
-        _averageTicket = averageTicket;
-        _reviewReport = reviewData;
-        _isLoading = false;
-        _isReviewReportLoading = false;
+        _report = result;
+        _loading = false;
+        _refreshing = false;
       });
-
-      debugPrint('리포트 기준 날짜: $reportDate');
-      debugPrint('오늘 매출 데이터: $todayData');
-      debugPrint('고객 반응 API 응답: $reviewData');
-    } catch (error) {
+    } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _error = error.toString();
-        _reviewReportError = error.toString();
-        _isLoading = false;
-        _isReviewReportLoading = false;
+        _loading = false;
+        _refreshing = false;
+
+        if (!hasReport) {
+          _error = e.toString();
+        }
       });
     }
   }
 
-  Widget _reviewSummaryCard() {
-    final report = _reviewReport;
-    final sentiment = report?['sentiment'] is Map
-        ? Map<String, dynamic>.from(report!['sentiment'] as Map)
-        : <String, dynamic>{};
-    final ratios = report?['sentiment_ratio'] is Map
-        ? Map<String, dynamic>.from(report!['sentiment_ratio'] as Map)
-        : <String, dynamic>{};
+  Map<String, dynamic> _map(dynamic value) {
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return {};
+  }
 
-    int count(String key) => (sentiment[key] as num?)?.toInt() ?? 0;
-    String ratio(String key) =>
-        '${(ratios[key] as num?)?.toStringAsFixed(1) ?? '0.0'}%';
+  List<dynamic> _list(dynamic value) {
+    return value is List ? value : [];
+  }
 
-    if (_isReviewReportLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+  double _number(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
 
-    if (_reviewReportError != null) {
-      return const Text(
-        '고객 반응 데이터를 불러오지 못했습니다.',
-        style: TextStyle(color: Colors.red, fontSize: 12),
-      );
-    }
+  String _money(dynamic value) {
+    final number = _number(value).round();
+    final formatted = number.abs().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return '${number < 0 ? '-' : ''}₩$formatted';
+  }
 
-    final total = (report?['total_reviews'] as num?)?.toInt() ?? 0;
+  String _quantity(dynamic value) {
+    return _number(value).toStringAsFixed(_number(value) % 1 == 0 ? 0 : 1);
+  }
 
+  String _dateText(String? value) {
+    if (value == null || value.isEmpty) return '';
+    final date = DateTime.tryParse(value);
+    if (date == null) return value;
+    return '${date.year}년 ${date.month}월 ${date.day}일';
+  }
+
+  Widget _sectionTitle({required String title, String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(subtitle, style: const TextStyle(color: muted, fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _card({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(17),
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: padding,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(color: line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                '고객 반응 요약',
-                style: TextStyle(
+      child: child,
+    );
+  }
+
+  Widget _metric(String title, String value, IconData icon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF5F8FD),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: blue, size: 20),
+            const SizedBox(height: 10),
+            Text(title, style: const TextStyle(color: muted, fontSize: 11)),
+            const SizedBox(height: 5),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: const TextStyle(
                   color: ink,
-                  fontSize: 16,
+                  fontSize: 19,
                   fontWeight: FontWeight.w800,
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hourlyChart(List<dynamic> items) {
+    if (items.isEmpty) {
+      return const Text(
+        '시간대별 매출 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 13),
+      );
+    }
+
+    final maxSales = items.fold<double>(
+      0,
+      (maxValue, item) => _number(_map(item)['sales']) > maxValue
+          ? _number(_map(item)['sales'])
+          : maxValue,
+    );
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        height: 155,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: items.map((item) {
+            final data = _map(item);
+            final hour = data['hour'];
+            final sales = _number(data['sales']);
+            final ratio = maxSales == 0 ? 0.0 : sales / maxSales;
+
+            return SizedBox(
+              width: 38,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (ratio >= 0.85)
+                      Text(
+                        '${(sales / 10000).toStringAsFixed(1)}만',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: blue,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Tooltip(
+                          message: '${hour}시 · ${_money(sales)}원',
+                          waitDuration: const Duration(milliseconds: 250),
+                          child: FractionallySizedBox(
+                            heightFactor: ratio.clamp(0.03, 1.0),
+                            child: Container(
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: ratio >= 0.85
+                                    ? blue
+                                    : const Color(0xFFB9D6FF),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      '${hour}시',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      style: const TextStyle(color: muted, fontSize: 9),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuList(List<dynamic> items, {bool forecast = false}) {
+    if (items.isEmpty) {
+      return const Text(
+        '표시할 메뉴 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 13),
+      );
+    }
+
+    return Column(
+      children: items.map((item) {
+        final data = _map(item);
+        final name = data['menu_name']?.toString() ?? '메뉴';
+        final quantity = data['quantity'];
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
               Text(
-                '전체 $total건',
+                forecast
+                    ? '약 ${_quantity(quantity)}개 예상'
+                    : '${_quantity(quantity)}개',
                 style: const TextStyle(
                   color: blue,
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          if (total == 0)
-            const Text(
-              '해당 기간에 작성된 리뷰가 없습니다.',
-              style: TextStyle(color: muted, fontSize: 12),
-            )
-          else
-            Row(
-              children: [
-                _reviewSentimentItem(
-                  '긍정',
-                  count('positive'),
-                  ratio('positive'),
-                  green,
-                ),
-                _reviewSentimentItem(
-                  '부정',
-                  count('negative'),
-                  ratio('negative'),
-                  Colors.redAccent,
-                ),
-                _reviewSentimentItem(
-                  '중립',
-                  count('neutral'),
-                  ratio('neutral'),
-                  muted,
+              if (!forecast) ...[
+                const SizedBox(width: 12),
+                Text(
+                  _money(data['revenue']),
+                  style: const TextStyle(color: muted, fontSize: 12),
                 ),
               ],
-            ),
-        ],
-      ),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 
-  Widget _reviewSentimentItem(
-    String label,
-    int count,
-    String ratio,
-    Color color,
-  ) {
-    return Expanded(
+  Widget _bulletList(List<dynamic> values, Color color) {
+    if (values.isEmpty) {
+      return const Text(
+        '해당 내용이 없습니다.',
+        style: TextStyle(color: muted, fontSize: 13),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: values.map((value) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(top: 5, right: 9),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              Expanded(
+                child: Text(
+                  value.toString(),
+                  style: const TextStyle(color: ink, fontSize: 13, height: 1.5),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _inventorySection(Map<String, dynamic> inventory) {
+    final summary = _map(inventory['summary']);
+    final items = _list(inventory['items']);
+
+    final attentionItems = items
+        .where((item) {
+          final data = _map(item);
+          return data['stock_status'] != 'ok' ||
+              data['expiration_status'] == 'expired' ||
+              data['expiration_status'] == 'expiring';
+        })
+        .take(8)
+        .toList();
+
+    return _card(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: _metric(
+                  '전체 재고',
+                  '${summary['total'] ?? 0}개',
+                  Icons.inventory_2_outlined,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _metric(
+                  '부족 재고',
+                  '${summary['low'] ?? 0}개',
+                  Icons.warning_amber_rounded,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _metric(
+                  '기한 경과',
+                  '${summary['expired'] ?? 0}개',
+                  Icons.event_busy_outlined,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 17),
           Text(
-            '$count건',
-            style: TextStyle(
-              color: color,
-              fontSize: 19,
+            '발주 추천 ${summary['recommended_order_count'] ?? 0}개',
+            style: const TextStyle(
+              color: blue,
+              fontSize: 14,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(ratio, style: const TextStyle(color: muted, fontSize: 11)),
+          const SizedBox(height: 12),
+          if (attentionItems.isEmpty)
+            const Text(
+              '주의가 필요한 재고가 없습니다.',
+              style: TextStyle(color: muted, fontSize: 13),
+            )
+          else
+            ...attentionItems.map((item) {
+              final data = _map(item);
+              final expired =
+                  data['stock_status'] == 'expired' ||
+                  data['expiration_status'] == 'expired';
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            data['ingredient_name']?.toString() ?? '',
+                            style: const TextStyle(
+                              color: ink,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            expired
+                                ? '폐기 대상 · 기존 재고 사용 불가'
+                                : '현재 재고 ${_quantity(data['quantity'])} ${data['unit'] ?? ''}',
+                            style: TextStyle(
+                              color: expired ? Colors.redAccent : muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      expired
+                          ? '신규 확보 권장 ${_quantity(data['recommended_order_qty'])} ${data['unit'] ?? ''}'
+                          : '발주 권장 ${_quantity(data['recommended_order_qty'])} ${data['unit'] ?? ''}',
+                      style: const TextStyle(
+                        color: blue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
   }
 
-  String _won(int? value) {
-    if (value == null) return '—';
-    final digits = value.abs().toString();
-    final formatted = digits.replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]},',
+  String _weatherText(Map<String, dynamic> weather) {
+    final items = _map(weather['items']);
+    final temperatures = _list(items['temperature']);
+    final probabilities = _list(items['precipitation_probability']);
+
+    if (weather['status'] != 'AVAILABLE') {
+      return '내일 날씨 예보를 확인할 수 없습니다.';
+    }
+
+    final temps = temperatures.map((e) => _number(_map(e)['value'])).toList();
+
+    final probs = probabilities.map((e) => _number(_map(e)['value'])).toList();
+
+    final tempText = temps.isEmpty
+        ? '기온 정보 없음'
+        : '최저 ${temps.reduce((a, b) => a < b ? a : b).toStringAsFixed(0)}°C'
+              ' · 최고 ${temps.reduce((a, b) => a > b ? a : b).toStringAsFixed(0)}°C';
+
+    final rainText = probs.isEmpty
+        ? '강수확률 정보 없음'
+        : '강수확률 최대 ${probs.reduce((a, b) => a > b ? a : b).toStringAsFixed(0)}%';
+
+    return '$tempText · $rainText';
+  }
+
+  Widget _reportButton(String label, IconData icon) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: () {
+          if (label == '주간 리포트 확인하기') {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => WeeklyReportScreen(
+                  storeId: widget.storeId,
+                  businessService: widget.businessService,
+                ),
+              ),
+            );
+          } else if (label == '월간 리포트 확인하기') {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => MonthlyReportScreen(
+                  storeId: widget.storeId,
+                  businessService: widget.businessService,
+                ),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('$label 화면은 준비 중입니다.')));
+          }
+        },
+        icon: Icon(icon, size: 19),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: blue,
+          side: const BorderSide(color: line),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
     );
-    return '${value < 0 ? '-' : ''}₩$formatted';
   }
 
-  String get _dateLabel {
-    if (_isLoading) return '실제 매출 데이터 불러오는 중';
-    if (_error != null) return '매출 데이터를 불러오지 못했습니다';
-    if (_reportDate == null) return '등록된 매출 기록이 없습니다';
+  Widget _buildReport() {
+    final sales = _map(_report['sales']);
+    final flow = _map(_report['sales_flow']);
+    final operations = _map(_report['operations']);
+    final metrics = _map(operations['metrics']);
+    final reviews = _map(_report['reviews']);
+    final inventory = _map(_report['inventory']);
+    final tomorrow = _map(_report['tomorrow']);
+    final forecast = _map(tomorrow['forecast']);
+    final weather = _map(tomorrow['weather']);
 
-    const weekdays = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
-    final d = _reportDate!;
-    return '${d.year}년 ${d.month}월 ${d.day}일 ${weekdays[d.weekday - 1]} 매출 기록';
+    final comparison = _map(sales['comparison']);
+    final hourly = _list(_report['hourly_sales']);
+
+    final allMenus = _list(_report['menus']);
+
+    List<dynamic> sortMenus(List<dynamic> items, {bool descending = true}) {
+      final result = List<dynamic>.from(items);
+      result.sort((a, b) {
+        final aQuantity = _number(_map(a)['quantity']);
+        final bQuantity = _number(_map(b)['quantity']);
+        return descending
+            ? bQuantity.compareTo(aQuantity)
+            : aQuantity.compareTo(bQuantity);
+      });
+      return result;
+    }
+
+    final beverageMenus = sortMenus(
+      allMenus.where((item) {
+        final category = _map(item)['category']?.toString();
+        return category == '커피' || category == '음료';
+      }).toList(),
+    );
+
+    final dessertMenus = sortMenus(
+      allMenus
+          .where((item) => _map(item)['category']?.toString() == '디저트')
+          .toList(),
+    );
+
+    final beverageTopMenus = beverageMenus.take(3).toList();
+    final beverageLowMenus = sortMenus(
+      beverageMenus,
+      descending: false,
+    ).take(3).toList();
+
+    final dessertTopMenus = dessertMenus.take(3).toList();
+    final dessertLowMenus = sortMenus(
+      dessertMenus,
+      descending: false,
+    ).take(3).toList();
+
+    final forecastMenus = _list(forecast['menus']);
+
+    final positive = _list(operations['strengths']);
+    final cautions = _list(operations['cautions']);
+    final recommendations = _list(operations['recommendations']);
+
+    final reviewCount = _number(metrics['review_count']).round();
+    final averageRating = _number(metrics['review_average_rating']);
+
+    final peak = _map(flow['peak_hour']);
+    final low = _map(flow['low_hour']);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _dateText(_report['report_date']?.toString()),
+          style: const TextStyle(color: muted, fontSize: 12),
+        ),
+        const SizedBox(height: 18),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '오늘의 매출 요약',
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 15),
+              Row(
+                children: [
+                  _metric('매출액', _money(sales['amount']), Icons.payments),
+                  const SizedBox(width: 8),
+                  _metric(
+                    '주문 건수',
+                    '${sales['orders'] ?? 0}건',
+                    Icons.shopping_bag,
+                  ),
+                  const SizedBox(width: 8),
+                  _metric(
+                    '객단가',
+                    _money(sales['average_ticket']),
+                    Icons.receipt_long,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 15),
+              Row(
+                children: [
+                  const Icon(Icons.trending_up, color: green, size: 19),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '전주 같은 요일 대비 ${_number(comparison['percent']).toStringAsFixed(1)}% '
+                      '${_number(comparison['amount']) >= 0 ? '증가' : '감소'} '
+                      '(${_money(comparison['amount'])})',
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        _sectionTitle(title: '시간대별 매출', subtitle: '시간대별 매출 흐름'),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _hourlyChart(hourly),
+              const Divider(height: 25, color: line),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '최고 매출 ${peak['hour'] ?? '-'}시 · ${_money(peak['sales'])}',
+                      style: const TextStyle(
+                        color: blue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '최저 매출 ${low['hour'] ?? '-'}시 · ${_money(low['sales'])}',
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        _sectionTitle(title: '메뉴 판매 분석', subtitle: '음료·디저트별 판매량 상위 및 하위 메뉴'),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '음료',
+                style: TextStyle(
+                  color: blue,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '판매 상위 메뉴',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _menuList(beverageTopMenus),
+              const Divider(height: 24, color: line),
+              const Text(
+                '판매 하위 메뉴',
+                style: TextStyle(
+                  color: Colors.deepOrange,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _menuList(beverageLowMenus),
+
+              const Divider(height: 32, color: line),
+
+              const Text(
+                '디저트',
+                style: TextStyle(
+                  color: blue,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '판매 상위 메뉴',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _menuList(dessertTopMenus),
+              const Divider(height: 24, color: line),
+              const Text(
+                '판매 하위 메뉴',
+                style: TextStyle(
+                  color: Colors.deepOrange,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _menuList(dessertLowMenus),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+
+        _sectionTitle(title: '고객 반응'),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '최근 30일 고객 리뷰',
+                style: TextStyle(
+                  color: blue,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _metric(
+                      '평균 평점',
+                      reviewCount == 0
+                          ? '—'
+                          : '${averageRating.toStringAsFixed(1)}점',
+                      Icons.star_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _metric(
+                      '리뷰 수',
+                      '$reviewCount건',
+                      Icons.rate_review_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 30, color: line),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '오늘 등록된 리뷰',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    '${_number(reviews['count']).round()}건',
+                    style: const TextStyle(
+                      color: blue,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (_list(reviews['comments']).isEmpty)
+                const Text(
+                  '오늘 작성된 리뷰가 없습니다.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                )
+              else
+                ..._list(reviews['comments']).map((item) {
+                  final review = _map(item);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF7F9FC),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        review['content']?.toString() ?? '',
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        _sectionTitle(title: 'AI 운영 진단'),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                operations['summary']?.toString() ?? '운영 진단 정보가 없습니다.',
+                style: const TextStyle(
+                  color: ink,
+                  fontSize: 14,
+                  height: 1.6,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Divider(height: 25, color: line),
+              const Text(
+                '잘한 점',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _bulletList(positive, green),
+              const SizedBox(height: 10),
+              const Text(
+                '주의할 점',
+                style: TextStyle(
+                  color: Colors.deepOrange,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _bulletList(cautions, Colors.deepOrange),
+              const SizedBox(height: 10),
+              const Text(
+                '추천 행동',
+                style: TextStyle(
+                  color: blue,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _bulletList(recommendations, blue),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        _sectionTitle(
+          title: '내일 영업 준비',
+          subtitle: _dateText(tomorrow['date']?.toString()),
+        ),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '내일 예상 매출',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                forecast['status'] == 'AVAILABLE'
+                    ? _money(forecast['sales'])
+                    : '예측 데이터 없음',
+                style: const TextStyle(
+                  color: blue,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                '내일 날씨 예보',
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                _weatherText(weather),
+                style: const TextStyle(color: muted, fontSize: 13, height: 1.5),
+              ),
+              const Divider(height: 25, color: line),
+              const Text(
+                '예상 판매 메뉴',
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _menuList(forecastMenus.take(8).toList(), forecast: true),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 28),
+        _sectionTitle(title: '다른 리포트 확인'),
+        _reportButton('주간 리포트 확인하기', Icons.calendar_view_week),
+        const SizedBox(height: 9),
+        _reportButton('월간 리포트 확인하기', Icons.calendar_month),
+        const SizedBox(height: 9),
+        _reportButton('전체 리포트 보기', Icons.description_outlined),
+      ],
+    );
   }
-
-  String get _loadingValue => _isLoading ? '불러오는 중' : '—';
 
   @override
   Widget build(BuildContext context) {
@@ -5688,10 +6400,9 @@ class _ReportScreenState extends State<ReportScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // 상단 노치 영역(30px)을 비워 제목이 노치에 가려지지 않도록 함
-            const SizedBox(height: 30),
+            const SizedBox(height: 20),
             SizedBox(
-              height: 54,
+              height: 52,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -5714,242 +6425,64 @@ class _ReportScreenState extends State<ReportScreen> {
                       ),
                     ),
                   ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      onPressed: _refreshing ? null : _loadReport,
+                      icon: _refreshing
+                          ? const SizedBox(
+                              width: 19,
+                              height: 19,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, color: ink),
+                    ),
+                  ),
                 ],
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _dateLabel,
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 20),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF4A96FF), Color(0xFF2676E8)],
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: const Text(
-                                  'AI DAILY REPORT',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
+              child: _loading && _report.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && _report.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline,
+                              color: Colors.redAccent,
+                              size: 38,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              '운영 리포트를 불러오지 못했습니다.',
+                              style: TextStyle(color: ink),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _error!,
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 11,
                               ),
-                              const Text(
-                                '\uC11C\uC6B8 \u00B7 \uAC15\uC218\uD655\uB960 0%',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            '\uC624\uB298 \uB0A0\uC528 \u00B7 \uCD5C\uC800 -2\u00B0C / \uCD5C\uACE0 4\u00B0C',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              textAlign: TextAlign.center,
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            '\uB9D1\uACE0 \uC0B4\uC9DD \uC300\uC300\uD574\uC694! \u2600\uFE0F',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
+                            const SizedBox(height: 14),
+                            ElevatedButton(
+                              onPressed: _loadReport,
+                              child: const Text('다시 시도'),
                             ),
-                          ),
-                          const SizedBox(height: 18),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '\u2728 \uC624\uB298 \uC798 \uB098\uAC08 \uCD94\uCC9C \uBA54\uB274',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final m in [
-                                      '\u2615 \uB530\uB73B\uD55C \uC544\uBA54\uB9AC\uCE74\uB178',
-                                      '\uD83E\uDD5B \uCE74\uD398\uB77C\uB5BC',
-                                      '\uD83C\uDF6F \uBC14\uB2D0\uB77C\uB77C\uB5BC',
-                                    ])
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          m,
-                                          style: const TextStyle(
-                                            color: Color(0xFF1E5EC2),
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 30),
-                    const Text(
-                      '오늘의 핵심 지표',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          '매출 데이터 조회 오류: $_error',
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 11,
-                          ),
+                          ],
                         ),
                       ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ReportMetric(
-                            icon: Icons.payments_rounded,
-                            label: '매출액',
-                            value: _isLoading ? _loadingValue : _won(_sales),
-                            caption: '최근 매출 기록',
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _ReportMetric(
-                            icon: Icons.shopping_bag_rounded,
-                            label: '주문 건수',
-                            value: _isLoading
-                                ? _loadingValue
-                                : (_orders == null ? '—' : '$_orders건'),
-                            caption: '실제 주문 기록',
-                          ),
-                        ),
-                      ],
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(18, 15, 18, 30),
+                      child: _buildReport(),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ReportMetric(
-                            icon: Icons.receipt_long_rounded,
-                            label: '평균 주문 금액',
-                            value: _isLoading
-                                ? _loadingValue
-                                : _won(_averageTicket),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: _ReportMetric(
-                            icon: Icons.flag_rounded,
-                            label: '목표 달성률',
-                            value: '—',
-                            caption: '목표 금액 미등록',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    const Text(
-                      '고객 반응',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _reviewSummaryCard(),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'AI 운영 인사이트',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const _ReportInsight(
-                      icon: Icons.wb_sunny_rounded,
-                      title: '날씨에 맞는 메뉴를 준비해 보세요',
-                      body: '따뜻한 음료 판매 흐름을 확인하고 라떼류 재고를 점검해 보세요.',
-                    ),
-                    const SizedBox(height: 10),
-                    const _ReportInsight(
-                      icon: Icons.access_time_rounded,
-                      title: '오후 피크타임을 확인해 보세요',
-                      body: '주문이 몰리는 시간대의 제조 동선과 인력 배치를 점검해 보세요.',
-                    ),
-                  ],
-                ),
-              ),
             ),
           ],
         ),
@@ -5958,34 +6491,131 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 }
 
-class _ReportMetric extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final String? caption;
+class WeeklyReportScreen extends StatefulWidget {
+  final int storeId;
+  final BusinessDataService businessService;
 
-  const _ReportMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.caption,
+  const WeeklyReportScreen({
+    super.key,
+    required this.storeId,
+    required this.businessService,
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 140),
-    padding: const EdgeInsets.all(15),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(19),
-      border: Border.all(color: line),
-    ),
-    child: Column(
+  State<WeeklyReportScreen> createState() => _WeeklyReportScreenState();
+}
+
+class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
+  bool _loading = true;
+  bool _refreshing = false;
+  String? _error;
+  Map<String, dynamic> _report = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReport();
+  }
+
+  Future<void> _loadReport() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final now = DateTime.now();
+      final result = await widget.businessService.getWeeklyReport(
+        widget.storeId,
+        date: DateTime(now.year, now.month, now.day),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _report = result;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Map<String, dynamic> _map(dynamic value) {
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return {};
+  }
+
+  List<dynamic> _list(dynamic value) {
+    return value is List ? value : [];
+  }
+
+  double _num(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  String _money(dynamic value) {
+    final number = _num(value).round();
+    final formatted = number.abs().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return '${number < 0 ? '-' : ''}₩$formatted';
+  }
+
+  String _date(String? value) {
+    if (value == null || value.isEmpty) return '';
+    final d = DateTime.tryParse(value);
+    if (d == null) return value;
+    return '${d.year}.${d.month}.${d.day}';
+  }
+
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _sectionTitle(String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(subtitle, style: const TextStyle(color: muted, fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, {String? detail}) {
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: blue, size: 20),
-        const SizedBox(height: 17),
-        Text(label, style: const TextStyle(color: muted, fontSize: 11)),
+        Text(label, style: const TextStyle(color: muted, fontSize: 12)),
         const SizedBox(height: 7),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -5994,116 +6624,1537 @@ class _ReportMetric extends StatelessWidget {
             value,
             style: const TextStyle(
               color: ink,
-              fontSize: 21,
+              fontSize: 19,
               fontWeight: FontWeight.w800,
             ),
           ),
         ),
-        if (caption != null) ...[
-          const SizedBox(height: 7),
-          Text(
-            caption!,
-            style: const TextStyle(
-              color: green,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+        if (detail != null) ...[
+          const SizedBox(height: 5),
+          Text(detail, style: const TextStyle(color: muted, fontSize: 11)),
+        ],
+      ],
+    );
+  }
+
+  Widget _changeText(dynamic amount, dynamic percent) {
+    final value = _num(amount);
+    final rate = percent == null ? null : _num(percent);
+    final positive = value >= 0;
+    final color = positive ? const Color(0xFF15966A) : Colors.redAccent;
+    final sign = positive ? '+' : '';
+
+    return Text(
+      '$sign${_money(value)}${rate == null ? '' : ' ($sign${rate.toStringAsFixed(1)}%)'}',
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+    );
+  }
+
+  Widget _dailyChart(List<dynamic> rows) {
+    if (rows.isEmpty) {
+      return const Text('일별 매출 데이터가 없습니다.', style: TextStyle(color: muted));
+    }
+
+    final values = rows.map((e) => _num(_map(e)['sales'])).toList();
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    const days = ['월', '화', '수', '목', '금', '토', '일'];
+
+    return SizedBox(
+      height: 190,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: List.generate(rows.length, (index) {
+          final row = _map(rows[index]);
+          final sales = _num(row['sales']);
+          final orders = row['orders'] ?? 0;
+          final height = maxValue == 0
+              ? 2.0
+              : (sales / maxValue * 115).clamp(2.0, 115.0);
+
+          return Expanded(
+            child: Tooltip(
+              message: '${days[index]}요일\n매출: ${_money(sales)}\n주문 수: $orders건',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${(sales / 10000).toStringAsFixed(0)}만',
+                      style: const TextStyle(color: muted, fontSize: 9),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      height: height,
+                      decoration: BoxDecoration(
+                        color: blue,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      days[index],
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _menuRows(List<dynamic> items) {
+    if (items.isEmpty) {
+      return const Text(
+        '분석할 메뉴 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 12),
+      );
+    }
+
+    return Column(
+      children: items.map((item) {
+        final menu = _map(item);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  menu['menu_name']?.toString() ?? '-',
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '${menu['quantity'] ?? 0}개',
+                style: const TextStyle(
+                  color: blue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 90,
+                child: Text(
+                  _money(menu['revenue']),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _hourlyRows(List<dynamic> items) {
+    if (items.isEmpty) {
+      return const Text(
+        '시간대별 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 12),
+      );
+    }
+
+    final maxValue = items
+        .map((e) => _num(_map(e)['sales']))
+        .fold<double>(0, (a, b) => a > b ? a : b);
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        width: items.length * 48.0,
+        height: 190,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: items.map((item) {
+            final row = _map(item);
+            final sales = _num(row['sales']);
+            final orders = row['orders'] ?? 0;
+            final height = maxValue == 0
+                ? 2.0
+                : (sales / maxValue * 115).clamp(2.0, 115.0);
+
+            return Expanded(
+              child: Tooltip(
+                message:
+                    '${row['hour'] ?? '-'}시\n매출: ${_money(sales)}\n주문 수: $orders건',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Container(
+                        height: height,
+                        decoration: BoxDecoration(
+                          color: blue,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        '${row['hour'] ?? '-'}시',
+                        style: const TextStyle(color: muted, fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _insightItem(int number, String content) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: blue,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                content,
+                style: const TextStyle(color: ink, fontSize: 13, height: 1.6),
+              ),
             ),
           ),
         ],
-      ],
-    ),
-  );
-}
+      ),
+    );
+  }
 
-class _ReportInsight extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String body;
 
-  const _ReportInsight({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
+  Widget _buildContent() {
+    final sales = _map(_report['sales']);
+    final menus = _map(_report['menus']);
+    final patterns = _map(_report['patterns']);
+    final reviews = _map(_report['reviews']);
 
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(15),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(17),
-      border: Border.all(color: line),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final daily = _list(sales['daily']);
+    final top = _list(menus['top']);
+    final low = _list(menus['low']);
+    final hourly = _list(patterns['hourly']);
+    final sentiment = _map(reviews['sentiment_counts']);
+
+    final peakDay = daily.isEmpty
+        ? <String, dynamic>{}
+        : daily
+              .map((e) => _map(e))
+              .reduce((a, b) => _num(a['sales']) >= _num(b['sales']) ? a : b);
+
+    final peakHour = hourly.isEmpty
+        ? <String, dynamic>{}
+        : hourly
+              .map((e) => _map(e))
+              .reduce((a, b) => _num(a['sales']) >= _num(b['sales']) ? a : b);
+
+    final salesChange = _num(sales['sales_change_percent']);
+    final negativeReviews = _num(sentiment['negative']).toInt();
+
+    final start = _date(_report['period_start']?.toString());
+    final end = _date(_report['period_end']?.toString());
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
       children: [
-        Icon(icon, color: blue, size: 20),
-        const SizedBox(width: 11),
-        Expanded(
+        // 주간 매출 요약
+        _card(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: ink,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+              _sectionTitle('주간 매출 요약', subtitle: '$start ~ $end'),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _metric('주간 총매출', _money(sales['total_sales'])),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _metric('총 주문 수', '${sales['order_count'] ?? 0}건'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _metric('객단가', _money(sales['average_ticket'])),
+              const Divider(height: 26, color: line),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '전주 대비 매출',
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        const SizedBox(height: 5),
+                        _changeText(
+                          sales['sales_change_amount'],
+                          sales['sales_change_percent'],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '전주 대비 주문',
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        const SizedBox(height: 5),
+                        _changeText(
+                          sales['order_change_amount'],
+                          sales['order_change_percent'],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // 월요일~일요일 매출 및 주문 그래프
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('요일별 매출 및 주문', subtitle: '월요일부터 일요일까지'),
+              if (daily.isEmpty)
+                const Text('일별 매출 데이터가 없습니다.', style: TextStyle(color: muted))
+              else
+                _dailyChart(daily),
+            ],
+          ),
+        ),
+
+        // 메뉴 판매 분석
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle(
+                '메뉴 판매 분석',
+                subtitle: '판매 수량 기준 상위 5개 메뉴와 하위 5개 메뉴',
+              ),
+              const Text(
+                '많이 팔린 메뉴',
+                style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 5),
+              _menuRows(top),
+              const Divider(height: 22, color: line),
+              const Text(
+                '적게 팔린 메뉴',
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 5),
+              _menuRows(low),
+            ],
+          ),
+        ),
+
+        // 시간대별 매출 및 주문 그래프
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('시간대별 매출 및 주문', subtitle: '시간대에 따른 매출 및 주문 현황'),
+              _hourlyRows(hourly),
+            ],
+          ),
+        ),
+
+        // 고객 리뷰 요약
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('고객 리뷰 요약'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _metric(
+                      '누적 평균 평점',
+                      reviews['cumulative_average_rating'] == null
+                          ? '-'
+                          : '${_num(reviews['cumulative_average_rating']).toStringAsFixed(1)}점',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _metric(
+                      '누적 리뷰 수',
+                      '${reviews['cumulative_review_count'] ?? 0}건',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 15),
+              Row(
+                children: [
+                  Expanded(
+                    child: _metric(
+                      '이번 주 신규 리뷰',
+                      '${reviews['weekly_review_count'] ?? 0}건',
+                    ),
+                  ),
+                ],
+              ),
+              if (_num(reviews['weekly_review_count']).toInt() == 0)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    '해당 기간에 새로 등록된 리뷰가 없습니다.',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                )
+              else ...[
+                const Divider(height: 26, color: line),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _metric('긍정', '${sentiment['positive'] ?? 0}건'),
+                    ),
+                    Expanded(
+                      child: _metric('중립', '${sentiment['neutral'] ?? 0}건'),
+                    ),
+                    Expanded(
+                      child: _metric('부정', '${sentiment['negative'] ?? 0}건'),
+                    ),
+                  ],
                 ),
+              ],
+            ],
+          ),
+        ),
+
+        // 주간 요약 인사이트
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('주간 요약 인사이트'),
+              _insightItem(
+                1,
+                salesChange > 0
+                    ? '전주보다 매출이 ${salesChange.toStringAsFixed(1)}% 증가했습니다.'
+                    : salesChange < 0
+                    ? '전주보다 매출이 ${salesChange.abs().toStringAsFixed(1)}% 감소했습니다.'
+                    : '전주와 매출이 비슷한 수준입니다.',
+              ),
+              if (peakDay.isNotEmpty)
+                _insightItem(
+                  2,
+                  '매출이 가장 높았던 날은 ${_date(peakDay['date']?.toString())}이며, ${_money(peakDay['sales'])}의 매출을 기록했습니다.',
+                ),
+              if (peakHour.isNotEmpty)
+                _insightItem(
+                  3,
+                  '매출이 가장 높았던 시간대는 ${peakHour['hour']}시입니다. 해당 시간대 매출은 ${_money(peakHour['sales'])}, 주문은 ${peakHour['orders'] ?? 0}건입니다.',
+                ),
+            ],
+          ),
+        ),
+
+        // 다음 주를 위한 인사이트
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('다음 주를 위한 인사이트'),
+              _insightItem(
+                1,
+                salesChange > 0
+                    ? '매출이 전주보다 증가했습니다. 다음 주에도 매출 흐름을 확인해 보세요.'
+                    : salesChange < 0
+                    ? '매출이 전주보다 감소했습니다. 요일별·시간대별 매출 변화를 살펴보고 운영 상황을 점검해 보세요.'
+                    : '전주와 매출이 비슷합니다. 요일별·시간대별 판매 흐름을 지속적으로 확인해 보세요.',
+              ),
+              if (peakHour.isNotEmpty)
+                _insightItem(
+                  2,
+                  '매출이 집중된 ${peakHour['hour']}시 시간대에 맞춰 주요 메뉴 재료와 사전 준비 상태를 점검해 보세요.',
+                ),
+              if (reviews['status']?.toString() == 'AVAILABLE' &&
+                  negativeReviews > 0)
+                _insightItem(
+                  3,
+                  '이번 주 부정 리뷰가 ${negativeReviews}건 있습니다. 리뷰 내용을 확인해 개선이 필요한 부분을 점검해 보세요.',
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 76,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text(
+                      '주간 운영 리포트',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: const Alignment(-1, 0.25),
+                    child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.chevron_left, color: ink),
+                    ),
+                  ),
+                  Align(
+                    alignment: const Alignment(1, 0.25),
+                    child: IconButton(
+                      tooltip: '리포트 새로고침',
+                      onPressed: (_loading || _refreshing) ? null : _loadReport,
+                      icon: _refreshing
+                          ? const SizedBox(
+                              width: 19,
+                              height: 19,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh, color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              '주간 리포트를 불러오지 못했습니다.',
+                              style: TextStyle(color: ink),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: _loadReport,
+                              child: const Text('다시 시도'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _buildContent(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MonthlyReportScreen extends StatefulWidget {
+  final int storeId;
+  final BusinessDataService businessService;
+
+  const MonthlyReportScreen({
+    super.key,
+    required this.storeId,
+    required this.businessService,
+  });
+
+  @override
+  State<MonthlyReportScreen> createState() => _MonthlyReportScreenState();
+}
+
+class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
+  bool _loading = true;
+  bool _refreshing = false;
+  String? _error;
+  Map<String, dynamic> _report = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReport();
+  }
+
+  Future<void> _loadReport() async {
+    final hasReport = _report.isNotEmpty;
+
+    setState(() {
+      _loading = !hasReport;
+      _refreshing = hasReport;
+      _error = null;
+    });
+
+    try {
+      final result = await widget.businessService.getMonthlyReport(
+        widget.storeId,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _report = result;
+        _loading = false;
+        _refreshing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _refreshing = false;
+        if (!hasReport) _error = e.toString();
+      });
+    }
+  }
+
+  Map<String, dynamic> _map(dynamic value) =>
+      value is Map ? Map<String, dynamic>.from(value) : {};
+
+  List<dynamic> _list(dynamic value) => value is List ? value : [];
+
+  double _num(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  String _money(dynamic value) {
+    final number = _num(value).round();
+    final formatted = number.abs().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return '${number < 0 ? '-' : ''}₩$formatted';
+  }
+
+  String _date(String? value) {
+    if (value == null || value.isEmpty) return '-';
+    final d = DateTime.tryParse(value);
+    if (d == null) return value;
+    return '${d.month}.${d.day}';
+  }
+
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _sectionTitle(String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(subtitle, style: const TextStyle(color: muted, fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, {String? detail}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+        const SizedBox(height: 7),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (detail != null) ...[
+          const SizedBox(height: 5),
+          Text(detail, style: const TextStyle(color: muted, fontSize: 11)),
+        ],
+      ],
+    );
+  }
+
+  Widget _changeText(dynamic amount, dynamic percent) {
+    final value = _num(amount);
+    final rate = percent == null ? null : _num(percent);
+    final positive = value >= 0;
+    final color = positive ? const Color(0xFF15966A) : Colors.redAccent;
+    final sign = positive ? '+' : '';
+
+    return Text(
+      '$sign${_money(value)}${rate == null ? '' : ' ($sign${rate.toStringAsFixed(1)}%)'}',
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+    );
+  }
+
+  Widget _barChart(
+    List<dynamic> rows, {
+    required String valueKey,
+    required String labelKey,
+    required String orderKey,
+    required String unit,
+    bool scroll = false,
+  }) {
+    if (rows.isEmpty) {
+      return const Text(
+        '분석할 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 12),
+      );
+    }
+
+    final values = rows.map((e) => _num(_map(e)[valueKey])).toList();
+    final maxValue = values.fold<double>(0, (a, b) => a > b ? a : b);
+
+    final chart = SizedBox(
+      height: 190,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: List.generate(rows.length, (index) {
+          final row = _map(rows[index]);
+          final value = _num(row[valueKey]);
+          final orders = row[orderKey] ?? 0;
+          final rawLabel = row[labelKey]?.toString() ?? '-';
+          final label = labelKey == 'date' ? _date(rawLabel) : rawLabel;
+
+          final height = maxValue == 0
+              ? 2.0
+              : (value / maxValue * 115).clamp(2.0, 115.0).toDouble();
+
+          return Expanded(
+            child: Tooltip(
+              message: '$rawLabel\n매출: ${_money(value)}\n주문 수: $orders건',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (!scroll)
+                      Text(
+                        '${(value / 10000).toStringAsFixed(0)}만',
+                        style: const TextStyle(color: muted, fontSize: 9),
+                      ),
+                    const SizedBox(height: 5),
+                    Container(
+                      height: height,
+                      decoration: BoxDecoration(
+                        color: blue,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+
+    if (!scroll) return chart;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(width: rows.length * 38.0, child: chart),
+    );
+  }
+
+  Widget _menuRows(List<dynamic> items) {
+    if (items.isEmpty) {
+      return const Text(
+        '분석할 메뉴 데이터가 없습니다.',
+        style: TextStyle(color: muted, fontSize: 12),
+      );
+    }
+
+    return Column(
+      children: items.map((item) {
+        final menu = _map(item);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  menu['menu_name']?.toString() ?? '-',
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '${menu['quantity'] ?? 0}개',
+                style: const TextStyle(
+                  color: blue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 90,
+                child: Text(
+                  _money(menu['revenue']),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _insightItem(int index, String title, String detail) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Text(
+              '$index',
+              style: const TextStyle(
+                color: blue,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    color: muted,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _comparisonPanel(
+    String title,
+    String leftLabel,
+    Map<String, dynamic> left,
+    String rightLabel,
+    Map<String, dynamic> right, {
+    String? note,
+  }) {
+    Widget group(String label, Map<String, dynamic> data) {
+      final ratio = _map(data['temperature_ratio']);
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(
+              color: ink, fontSize: 12, fontWeight: FontWeight.w700,
+            )),
+            const SizedBox(height: 8),
+            Text(_money(data['avg_daily_sales']), style: const TextStyle(
+              color: blue, fontSize: 16, fontWeight: FontWeight.w800,
+            )),
+            Text('일평균 매출 · ${data['sample_days'] ?? 0}일',
+              style: const TextStyle(color: muted, fontSize: 10)),
+            const SizedBox(height: 5),
+            Text('주문 ${_num(data['avg_daily_orders']).toStringAsFixed(1)}건',
+              style: const TextStyle(color: muted, fontSize: 11)),
+            Text('판매 ${_num(data['avg_daily_quantity']).toStringAsFixed(1)}개',
+              style: const TextStyle(color: muted, fontSize: 11)),
+            if (ratio.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('HOT ${ratio['HOT'] ?? 0}% · ICE ${ratio['ICE'] ?? 0}%',
+                style: const TextStyle(color: muted, fontSize: 11)),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle(title),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              group(leftLabel, left),
+              const SizedBox(width: 12),
+              group(rightLabel, right),
+            ],
+          ),
+          if (note != null) ...[
+            const Divider(height: 22, color: line),
+            Text(note, style: const TextStyle(
+              color: muted, fontSize: 11, height: 1.5,
+            )),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final sales = _map(_report['sales']);
+    final menus = _map(_report['menus']);
+    final patterns = _map(sales['patterns'] ?? _report['patterns']);
+    final reviews = _map(_report['reviews']);
+    final sentiment = _map(reviews['sentiment_counts']);
+    final weather = _map(_report['weather']);
+    final calendar = _map(_report['calendar']);
+    final forecast = _map(_report['forecast']);
+
+    final daily = _list(sales['daily']);
+    final weekday = _list(patterns['weekday']);
+    final hourly = _list(patterns['hourly']);
+    final top = _list(menus['top']);
+    final low = _list(menus['low']);
+    final insights = _list(_report['insights']).where((item) {
+      final title = _map(item)['title']?.toString() ?? '';
+      return !title.contains('기간 매출') && !title.contains('공휴일 매출');
+    }).toList();
+    final academicComparisons = _map(calendar['academic_comparisons']);
+    final holidayComparison = _map(calendar['holiday_comparison']);
+    final hasAcademicAnalysis = academicComparisons.entries.any((entry) {
+      final type = entry.key.toString();
+      final status = _map(entry.value)['status'];
+      return (type == 'exam' || type == 'vacation') && status == 'AVAILABLE';
+    });
+    final hasCalendarAnalysis = hasAcademicAnalysis ||
+        holidayComparison['status'] == 'AVAILABLE';
+    final temperature = _map(weather['temperature_comparison']);
+    final highTemp = _map(temperature['high_temperature']);
+    final lowTemp = _map(temperature['low_temperature']);
+
+
+    final year = _report['year'] ?? '';
+    final month = _report['month'] ?? '';
+    final reviewCount = _num(reviews['review_count']).toInt();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      children: [
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('월간 매출 요약', subtitle: '$year년 $month월'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _metric('월간 총매출', _money(sales['total_sales'])),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _metric('총 주문 수', '${sales['order_count'] ?? 0}건'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _metric('객단가', _money(sales['average_ticket'])),
+              const Divider(height: 26, color: line),
+              const Text(
+                '전월 대비 매출',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 5),
+              _changeText(
+                _num(sales['total_sales']) -
+                    _num(sales['previous_month_sales']),
+                sales['sales_change_percent'],
+              ),
+              const SizedBox(height: 13),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '전월 대비 주문 수',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
+                  Text(
+                    '${_num(sales['order_change_percent']) >= 0 ? '+' : ''}${_num(sales['order_change_percent']).toStringAsFixed(1)}%',
+                    style: const TextStyle(
+                      color: ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 5),
               Text(
-                body,
+                '매출 집계일 ${sales['recorded_sales_days'] ?? 0}일',
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('일별 매출 추이', subtitle: '날짜별 매출과 주문 수'),
+              _barChart(
+                daily,
+                valueKey: 'sales',
+                labelKey: 'date',
+                orderKey: 'orders',
+                unit: '일',
+                scroll: true,
+              ),
+            ],
+          ),
+        ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('메뉴 판매 분석', subtitle: '판매 수량 기준 상위 5개와 하위 5개'),
+              const Text(
+                '많이 팔린 메뉴',
+                style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 5),
+              _menuRows(top),
+              const Divider(height: 22, color: line),
+              const Text(
+                '적게 팔린 메뉴',
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 5),
+              _menuRows(low),
+            ],
+          ),
+        ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('요일별 매출', subtitle: '요일별 매출과 주문 수'),
+              _barChart(
+                weekday,
+                valueKey: 'sales',
+                labelKey: 'weekday',
+                orderKey: 'orders',
+                unit: '요일',
+              ),
+            ],
+          ),
+        ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('시간대별 매출', subtitle: '오전 8시부터 오후 9시까지'),
+              _barChart(
+                hourly,
+                valueKey: 'sales',
+                labelKey: 'hour',
+                orderKey: 'orders',
+                unit: '시',
+                scroll: true,
+              ),
+            ],
+          ),
+        ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('고객 리뷰 분석'),
+              Row(
+                children: [
+                  Expanded(child: _metric('월간 리뷰 수', '$reviewCount건')),
+                  Expanded(
+                    child: _metric(
+                      '평균 평점',
+                      reviews['average_rating'] == null
+                          ? '-'
+                          : '${_num(reviews['average_rating']).toStringAsFixed(1)}점',
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 24, color: line),
+              Row(
+                children: [
+                  Expanded(
+                    child: _metric('긍정', '${sentiment['positive'] ?? 0}건'),
+                  ),
+                  Expanded(
+                    child: _metric('중립', '${sentiment['neutral'] ?? 0}건'),
+                  ),
+                  Expanded(
+                    child: _metric('부정', '${sentiment['negative'] ?? 0}건'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '주요 리뷰 분류: ${_list(reviews['category_counts']).map((e) {
+                  final item = _map(e);
+                  return '${item['category']} ${item['count']}건';
+                }).join(' · ')}',
                 style: const TextStyle(color: muted, fontSize: 11, height: 1.5),
               ),
             ],
           ),
         ),
-      ],
-    ),
-  );
-}
 
-class _StatusRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _StatusRow({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('기온별 인기 메뉴'),
+              if (weather['status']?.toString() != 'AVAILABLE')
+                const Text(
+                  '분석 가능한 날씨 데이터가 없습니다.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                )
+              else ...[
+                Text(
+                  '고온일 · 기준 ${_num(temperature['threshold_celsius']).toStringAsFixed(1)}℃ 이상',
+                  style: const TextStyle(
+                    color: ink, fontSize: 13, fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (highTemp['status'] != 'AVAILABLE' ||
+                    _list(highTemp['top_menus']).isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 7),
+                    child: Text(
+                      '고온일 메뉴 판매 데이터가 부족합니다.',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Text(
+                      '관측 ${highTemp['sample_days']}일 · 일평균 판매량',
+                      style: const TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ),
+                  ..._list(highTemp['top_menus']).map((item) {
+                    final menu = _map(item);
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: Text(
+                        '${menu['name'] ?? '-'} · ${_num(menu['avg_daily_quantity']).toStringAsFixed(1)}개/일',
+                        style: const TextStyle(color: ink, fontSize: 12),
+                      ),
+                    );
+                  }),
+                ],
+                const Divider(height: 24, color: line),
+                const Text(
+                  '저온일',
+                  style: TextStyle(
+                    color: ink, fontSize: 13, fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (lowTemp['status'] != 'AVAILABLE' ||
+                    _list(lowTemp['top_menus']).isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 7),
+                    child: Text(
+                      '저온일 메뉴 판매 데이터가 부족합니다.',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Text(
+                      '관측 ${lowTemp['sample_days']}일 · 일평균 판매량',
+                      style: const TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ),
+                  ..._list(lowTemp['top_menus']).map((item) {
+                    final menu = _map(item);
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: Text(
+                        '${menu['name'] ?? '-'} · ${_num(menu['avg_daily_quantity']).toStringAsFixed(1)}개/일',
+                        style: const TextStyle(color: ink, fontSize: 12),
+                      ),
+                    );
+                  }),
+                ],
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(
+                    '기온 구분은 해당 월 관측 평균기온의 중앙값을 기준으로 합니다.',
+                    style: TextStyle(color: muted, fontSize: 11),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        if (hasCalendarAnalysis)
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionTitle('일정 기반 매출 분석'),
+
+                if (hasAcademicAnalysis ||
+                    holidayComparison['status'] == 'AVAILABLE') ...[
+                  const Text(
+                    '이번 달 실제 분석',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                ],
+
+                ...academicComparisons.entries
+                    .where((entry) {
+                      final type = entry.key.toString();
+                      final status = _map(entry.value)['status'];
+                      return (type == 'exam' || type == 'vacation') &&
+                          status == 'AVAILABLE';
+                    })
+                    .map((entry) {
+                      final type = entry.key.toString();
+                      final result = _map(entry.value);
+                      final event = _map(result['event']);
+                      final menus = _list(event['top_menus']);
+                      final label = type == 'exam' ? '시험 기간' : '방학 기간';
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                color: ink,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '일평균 매출 ${_money(event['avg_daily_sales'])} · '
+                              '일반 영업일 대비 '
+                              '${_num(event['sales_change_percent']).toStringAsFixed(1)}% · '
+                              '${event['sample_days'] ?? 0}일 분석',
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (menus.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              ...menus.take(3).map((menu) {
+                                final row = _map(menu);
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(
+                                    '· ${row['name'] ?? '-'} '
+                                    '${_num(row['avg_daily_quantity']).toStringAsFixed(1)}개/일',
+                                    style: const TextStyle(
+                                      color: ink,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+
+                if (holidayComparison['status'] == 'AVAILABLE') ...[
+                  Builder(
+                    builder: (context) {
+                      final event = _map(holidayComparison['event']);
+                      final menus = _list(event['top_menus']);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '공휴일',
+                            style: TextStyle(
+                              color: ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '일평균 매출 ${_money(event['avg_daily_sales'])} · '
+                            '일반 영업일 대비 '
+                            '${_num(event['sales_change_percent']).toStringAsFixed(1)}% · '
+                            '${event['sample_days'] ?? 0}일 분석',
+                            style: const TextStyle(
+                              color: muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                          ...menus.take(3).map((menu) {
+                            final row = _map(menu);
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                '· ${row['name'] ?? '-'} '
+                                '${_num(row['avg_daily_quantity']).toStringAsFixed(1)}개/일',
+                                style: const TextStyle(
+                                  color: ink,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+
+              ],
+            ),
+          ),
+
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle('월간 종합 인사이트'),
+              if (insights.isEmpty)
+                const Text(
+                  '제공된 종합 인사이트가 없습니다.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                )
+              else
+                ...List.generate(insights.length, (index) {
+                  final item = _map(insights[index]);
+                  return _insightItem(
+                    index + 1,
+                    item['title']?.toString() ?? '-',
+                    item['detail']?.toString() ?? '-',
+                  );
+                }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: ink,
-            fontWeight: FontWeight.w600,
-          ),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 76,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text(
+                      '월간 운영 리포트',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new, color: ink),
+                    ),
+                  ),
+                  Align(
+                    alignment: const Alignment(1, 0.25),
+                    child: IconButton(
+                      tooltip: '리포트 새로고침',
+                      onPressed: _refreshing ? null : _loadReport,
+                      icon: _refreshing
+                          ? const SizedBox(
+                              width: 19,
+                              height: 19,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh, color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '월간 리포트를 불러오지 못했습니다.\n$_error',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: muted),
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton(
+                              onPressed: _loadReport,
+                              child: const Text('다시 시도'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _buildContent(),
+            ),
+          ],
         ),
       ),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          value,
-          style: TextStyle(
-            fontSize: 10,
-            color: color,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 class ChatbotSheet extends StatefulWidget {

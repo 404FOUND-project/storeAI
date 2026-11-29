@@ -1,5 +1,6 @@
 
 from datetime import timedelta
+from .services.weekly_report import build_weekly_report
 
 from django.db import transaction
 from django.db.models import Count, Sum
@@ -108,6 +109,17 @@ class DailyReportView(StoreAnalysisView):
         target_date = params.get("date") or timezone.localdate()
 
         report = build_daily_report(store, target_date)
+        return Response(report)
+
+class WeeklyReportView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/weekly-report/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+        params = self.parse(DailyReportSerializer, request)
+        target_date = params.get("date") or timezone.localdate()
+
+        report = build_weekly_report(store, target_date)
         return Response(report)
 
 class HomeSummaryView(StoreAnalysisView):

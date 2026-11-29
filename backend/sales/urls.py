@@ -14,6 +14,7 @@ from .views import (
     SevenDayForecastView,
     SavedForecastView,
     DailyReportView,
+    WeeklyReportView,
 )
 
 
@@ -46,5 +47,10 @@ urlpatterns = [
     'stores/<int:store_id>/analysis/daily-report/',
     DailyReportView.as_view(),
     name='analysis-daily-report',
+),
+path(
+    'stores/<int:store_id>/analysis/weekly-report/',
+    WeeklyReportView.as_view(),
+    name='analysis-weekly-report',
 ),
 ]
