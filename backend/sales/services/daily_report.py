@@ -1,3 +1,15 @@
+from decimal import Decimal
+
+import copy
+
+from inventory.models import Inventory
+from inventory.stock_services import (
+    daily_usage_by_inventory,
+    expiry_status,
+    forecast_usage,
+    recommend_order,
+    stock_status,
+)
 
 from datetime import timedelta
 
@@ -5,6 +17,7 @@ from django.utils import timezone
 
 from sales.models import ForecastRun, ForecastValue
 from sales.services import queries
+from sales.services.daily_insights import build_daily_insights
 from review.models import Review
 from weatherdata.models import (
     WeatherCollectionRun,
@@ -45,7 +58,7 @@ def _weather_for_date(store, target_date):
             "items": {},
         }
 
-    if target_date < timezone.localdate():
+    if target_date <= timezone.localdate():
         runs = WeatherCollectionRun.objects.filter(
             source_type="observed",
             dataset_type="asos_daily",
@@ -226,7 +239,118 @@ def _tomorrow_forecast(store, target_date):
         "menus": menus,
     }
 
+def _inventory_summary(store):
+    """현재 재고 상태와 기존 발주 추천 로직을 이용한 요약."""
+    as_of = timezone.localdate()
 
+    usage_map = daily_usage_by_inventory(
+        store,
+        today=as_of,
+        window=14,
+    )
+    series_map = forecast_usage(store)
+
+    inventories = Inventory.objects.filter(
+        store=store,
+    ).select_related("ingredient").order_by("ingredient_name")
+
+    items = []
+
+    for inv in inventories:
+        per_day = usage_map.get(inv.pk, Decimal("0")) or Decimal("0")
+
+        exp_days, exp_state = expiry_status(
+            inv.expiration_date,
+            as_of,
+        )
+
+        # 유통기한 경과 재고는 실제 사용 가능한 재고에서 제외
+        available_quantity = (
+            Decimal("0")
+            if exp_state == "expired"
+            else inv.quantity
+        )
+
+        if exp_state == "expired":
+            days_left = 0.0 if per_day > 0 else None
+            status = "expired"
+        else:
+            days_left, status = stock_status(
+                available_quantity,
+                per_day,
+            )
+
+        order_inv = copy.copy(inv)
+
+        if exp_state == "expired":
+            order_inv.quantity = Decimal("0")
+            order_inv.expiration_date = None
+
+        order_qty, order_note = recommend_order(
+            order_inv,
+            per_day,
+            target_days=7,
+            today=as_of,
+            series=(series_map or {}).get(inv.pk),
+        )
+
+        if exp_state == "expired":
+            order_note = "유통기한 경과 재고 제외. " + order_note
+
+        items.append({
+            "inventory_id": inv.pk,
+            "ingredient_name": inv.ingredient_name,
+            "quantity": float(inv.quantity),
+            "unit": inv.unit,
+            "daily_usage": round(float(per_day), 2),
+            "days_left": (
+                round(days_left, 1)
+                if days_left is not None else None
+            ),
+            "stock_status": status,
+            "expiration_date": (
+                inv.expiration_date.isoformat()
+                if inv.expiration_date else None
+            ),
+            "expiration_days_left": exp_days,
+            "expiration_status": exp_state,
+            "recommended_order_qty": float(order_qty),
+            "order_note": order_note,
+        })
+
+    return {
+        "status": "AVAILABLE" if items else "NO_DATA",
+        "as_of": as_of.isoformat(),
+        "basis": (
+            "판매량 예측 합산"
+            if series_map else "최근 14일 판매량 평균"
+        ),
+        "target_days": 7,
+        "summary": {
+            "total": len(items),
+            "danger": sum(
+                1 for item in items
+                if item["stock_status"] == "danger"
+            ),
+            "low": sum(
+                1 for item in items
+                if item["stock_status"] == "low"
+            ),
+            "expiring": sum(
+                1 for item in items
+                if item["expiration_status"] == "expiring"
+            ),
+            "expired": sum(
+                1 for item in items
+                if item["expiration_status"] == "expired"
+            ),
+            "recommended_order_count": sum(
+                1 for item in items
+                if item["recommended_order_qty"] > 0
+            ),
+        },
+        "items": items,
+    }
 
 def build_daily_report(store, target_date):
     """선택한 날짜의 운영 결과와 다음 날 준비 정보를 구성한다."""
@@ -243,6 +367,18 @@ def build_daily_report(store, target_date):
     )
     previous = previous_daily.get(previous_week, {})
 
+        # 당일과 전주 같은 요일의 매출 데이터를 함께 전달
+    insight_daily = {
+        **previous_daily,
+        **daily,
+    }
+
+    operations = build_daily_insights(
+        store,
+        target_date,
+        insight_daily,
+    )
+
     sales = _money(today.get("sales"))
     orders = int(today.get("orders", 0))
     average_ticket = round(sales / orders) if orders else None
@@ -252,13 +388,13 @@ def build_daily_report(store, target_date):
     )
 
     hourly_rows = [
-        {
-            "hour": hour,
-            "sales": _money(value.get("sales")),
-            "orders": int(value.get("orders", 0)),
-        }
-        for hour, value in sorted(hourly.items())
-    ]
+    {
+        "hour": hour,
+        "sales": _money(hourly.get(hour, {}).get("sales", 0)),
+        "orders": int(hourly.get(hour, {}).get("orders", 0)),
+    }
+    for hour in range(8, 22)
+]
 
     active_hours = [
         row for row in hourly_rows if row["sales"] > 0
@@ -354,6 +490,8 @@ def build_daily_report(store, target_date):
             "comments": review_comments,
             "status": "AVAILABLE" if review_count else "NO_DATA",
         },
+        "operations": operations,
+        "inventory": _inventory_summary(store),
         "weather": _weather_for_date(store, target_date),
         "tomorrow": {
             "date": tomorrow.isoformat(),

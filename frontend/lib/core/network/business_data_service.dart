@@ -77,7 +77,6 @@ class BusinessDataService {
     return Map<String, dynamic>.from(data);
   }
 
-
   Future<Map<String, dynamic>> getReviewReport(
     int storeId, {
     required String period,
@@ -86,9 +85,7 @@ class BusinessDataService {
     int? year,
     int? month,
   }) async {
-    final query = <String, String>{
-      'period': period,
-    };
+    final query = <String, String>{'period': period};
 
     String formatDate(DateTime value) {
       final y = value.year.toString().padLeft(4, '0');
@@ -125,13 +122,10 @@ class BusinessDataService {
     }
 
     final queryString = Uri(queryParameters: query).query;
-    final data = await get(
-      '/store/$storeId/reviews/report/?$queryString',
-    );
+    final data = await get('/store/$storeId/reviews/report/?$queryString');
 
     return Map<String, dynamic>.from(data);
   }
-
 
   Future<Map<String, dynamic>> getDailyReport(
     int storeId, {
@@ -149,7 +143,21 @@ class BusinessDataService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> getWeeklyReport(
+    int storeId, {
+    required DateTime date,
+  }) async {
+    final dateString =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
 
+    final data = await get(
+      '/sales/stores/$storeId/analysis/weekly-report/?date=$dateString',
+    );
+
+    return Map<String, dynamic>.from(data);
+  }
 
   Future<Map<String, dynamic>> getSavedForecast(int storeId) async {
     final data = await get('/sales/stores/$storeId/forecast/7-days/');
