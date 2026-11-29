@@ -23,6 +23,7 @@ from .services import analytics, forecasting, queries
 from django.utils import timezone
 from .services.daily_insights import build_daily_insights
 from .services.monthly_report import build_monthly_report
+from .services.annual_report import build_annual_report
 from .services.daily_report import build_daily_report
 
 MAX_RANGE_DAYS = 1100
@@ -1142,6 +1143,27 @@ class MonthlyReportView(StoreAnalysisView):
             month = previous_month.month
 
         report = build_monthly_report(store, year, month)
+        return Response(report)
+
+
+
+
+class AnnualReportQuerySerializer(serializers.Serializer):
+    year = serializers.IntegerField(
+        required=True,
+        min_value=2000,
+        max_value=2100,
+    )
+
+
+class AnnualReportView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/annual-report/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+        params = self.parse(AnnualReportQuerySerializer, request)
+
+        report = build_annual_report(store, params["year"])
         return Response(report)
 
 

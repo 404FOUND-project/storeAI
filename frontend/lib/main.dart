@@ -1,10 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'core/network/auth_service.dart';
 import 'core/network/business_data_service.dart';
 import 'features/auth/login_screen.dart';
+import 'features/reports/annual_report_screen.dart';
 
 void main() => runApp(const CafeOnApp());
 
@@ -3576,13 +3577,18 @@ class _CafeHomeState extends State<CafeHome> {
         Icons.description_rounded,
         '보고서 보기',
         '주간 · 월간 · 연간 매장 운영 리포트',
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const ReportArchiveScreen(),
-            ),
-          );
-        },
+        onTap: _storeId == null
+            ? null
+            : () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReportArchiveScreen(
+                      storeId: _storeId!,
+                      businessService: _businessService,
+                    ),
+                  ),
+                );
+              },
       ),
 
       const SizedBox(height: 20),
@@ -5933,6 +5939,15 @@ class _ReportScreenState extends State<ReportScreen> {
                 ),
               ),
             );
+          } else if (label == '전체 리포트 보기') {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ReportArchiveScreen(
+                  storeId: widget.storeId,
+                  businessService: widget.businessService,
+                ),
+              ),
+            );
           } else {
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text('$label 화면은 준비 중입니다.')));
@@ -7502,51 +7517,56 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   }
 
   Widget _insightItem(int index, String title, String detail) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE8EDF3)),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAF2FF),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              '$index',
-              style: const TextStyle(
-                color: blue,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+          Row(
+            children: [
+              Container(
+                width: 25,
+                height: 25,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$index',
+                  style: const TextStyle(
+                    color: blue,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
                   title,
                   style: const TextStyle(
                     color: ink,
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  detail,
-                  style: const TextStyle(
-                    color: muted,
-                    fontSize: 12,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            detail,
+            style: const TextStyle(
+              color: muted,
+              fontSize: 12,
+              height: 1.5,
             ),
           ),
         ],
@@ -7815,14 +7835,6 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                     child: _metric('부정', '${sentiment['negative'] ?? 0}건'),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '주요 리뷰 분류: ${_list(reviews['category_counts']).map((e) {
-                  final item = _map(e);
-                  return '${item['category']} ${item['count']}건';
-                }).join(' · ')}',
-                style: const TextStyle(color: muted, fontSize: 11, height: 1.5),
               ),
             ],
           ),
@@ -9049,7 +9061,14 @@ class WeeklySalesPainter extends CustomPainter {
 }
 
 class ReportArchiveScreen extends StatefulWidget {
-  const ReportArchiveScreen({super.key});
+  final int storeId;
+  final BusinessDataService businessService;
+
+  const ReportArchiveScreen({
+    super.key,
+    required this.storeId,
+    required this.businessService,
+  });
 
   @override
   State<ReportArchiveScreen> createState() => _ReportArchiveScreenState();
@@ -9058,6 +9077,7 @@ class ReportArchiveScreen extends StatefulWidget {
 class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
   String _period = '주간';
   int _selectedYear = 2026;
+  int _selectedAnnualYear = 2025;
   int _selectedMonth = 9;
 
   final List<int> _years = [2024, 2025, 2026];
@@ -9258,10 +9278,17 @@ class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
 
   Widget _yearlyCard() {
     return _reportCard(
-      onTap: () => _openReport(
-        '$_selectedYear년 연간 경영 결산',
-        '연간 매출 추이와 인기 메뉴, 고객 변화 및 경영 전략',
-      ),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AnnualReportScreen(
+              storeId: widget.storeId,
+              businessService: widget.businessService,
+              year: _selectedAnnualYear,
+            ),
+          ),
+        );
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -9277,7 +9304,7 @@ class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            '연간 매출 추이 · 인기 메뉴 · 고객 변화 · 경영 전략',
+            '연간 매출 · 월별 실적 · 메뉴 성과 · 운영 패턴',
             style: TextStyle(color: muted, fontSize: 14),
           ),
           const SizedBox(height: 18),
@@ -9407,12 +9434,12 @@ class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
             if (_period == '연간') ...[
               _sectionTitle('조회할 연도'),
               _dropdownBox(
-                value: _selectedYear,
+                value: _selectedAnnualYear,
                 items: _years,
                 suffix: '년',
                 onChanged: (value) {
                   if (value != null) {
-                    setState(() => _selectedYear = value);
+                    setState(() => _selectedAnnualYear = value);
                   }
                 },
               ),
