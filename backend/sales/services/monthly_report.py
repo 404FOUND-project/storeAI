@@ -255,40 +255,64 @@ def csv_rows(path):
         return list(csv.DictReader(file))
 
 
+
 def calendar_summary(start, end):
     root = Path(__file__).resolve().parents[3]
-    holiday_file = root / "data" / "holidays" / "404dabang_holidays.csv"
-    academic_file = root / "docs" / "source" / "daily_academic_features.csv"
 
-    holidays = []
-    for row in csv_rows(holiday_file):
-        raw = row.get("locdate") or row.get("date") or ""
-        try:
-            day = date.fromisoformat(raw[:10]) if "-" in raw else datetime.strptime(raw, "%Y%m%d").date()
-        except ValueError:
-            continue
-        if start <= day < end and row.get("isHoliday", "").lower() in ("true", "1", "y"):
-            holidays.append({
-                "date": day.isoformat(),
-                "name": row.get("dateName", ""),
-                "classification": row.get("holiday_classification", ""),
-            })
+    holiday_files = [
+        root / "data" / "holidays" / "404dabang_holidays.csv",
+        root / "data" / "holidays" / "404dabang_holidays_2026-11_2027-12.csv",
+    ]
+    academic_file = root / "docs" / "source" / "school_academic_calendar.csv"
+
+    holidays_by_date = {}
+    for holiday_file in holiday_files:
+        for row in csv_rows(holiday_file):
+            raw = row.get("locdate") or row.get("date") or ""
+            try:
+                day = (
+                    date.fromisoformat(raw[:10])
+                    if "-" in raw
+                    else datetime.strptime(raw, "%Y%m%d").date()
+                )
+            except ValueError:
+                continue
+
+            if start <= day < end and row.get("isHoliday", "").lower() in ("true", "1", "y"):
+                item = {
+                    "date": day.isoformat(),
+                    "name": row.get("dateName", ""),
+                    "classification": row.get("holiday_classification", ""),
+                }
+                holidays_by_date[(day, item["name"])] = item
 
     academic = []
     for row in csv_rows(academic_file):
         try:
-            day = date.fromisoformat(row.get("date", "")[:10])
+            event_start = date.fromisoformat(row.get("start_date", "")[:10])
+            event_end = date.fromisoformat(row.get("end_date", "")[:10])
         except ValueError:
             continue
-        if start <= day < end:
-            signals = {
-                key: value for key, value in row.items()
-                if key not in ("date",) and value not in ("", "0", "False", "false")
-            }
-            if signals:
-                academic.append({"date": day.isoformat(), "signals": signals})
+
+        if event_end < start or event_start >= end:
+            continue
+
+        if row.get("verified_status") not in ("verified", "user_confirmed"):
+            continue
+
+        academic.append({
+            "date": event_start.isoformat(),
+            "end_date": event_end.isoformat(),
+            "school": row.get("school_name", ""),
+            "event_type": row.get("event_type", ""),
+            "event_name": row.get("event_name", ""),
+        })
+
+    holidays = sorted(holidays_by_date.values(), key=lambda item: item["date"])
+    academic.sort(key=lambda item: (item["date"], item["school"]))
 
     return {"holidays": holidays, "academic_calendar": academic}
+
 
 
 def build_monthly_report(store, year, month):

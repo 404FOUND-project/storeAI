@@ -22,6 +22,7 @@ from .services import analytics, forecasting, queries
 from django.utils import timezone
 from .services.daily_insights import build_daily_insights
 from .services.monthly_report import build_monthly_report
+from .services.daily_report import build_daily_report
 
 MAX_RANGE_DAYS = 1100
 
@@ -94,6 +95,20 @@ class StoreAnalysisView(APIView):
 
         return start, end
 
+class DailyReportSerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
+
+
+class DailyReportView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/daily-report/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+        params = self.parse(DailyReportSerializer, request)
+        target_date = params.get("date") or timezone.localdate()
+
+        report = build_daily_report(store, target_date)
+        return Response(report)
 
 class HomeSummaryView(StoreAnalysisView):
     """GET /sales/stores/<store_id>/home/"""

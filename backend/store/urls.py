@@ -1,8 +1,8 @@
-from django.urls import path
+﻿from django.urls import path
 
-from .views import MenuDetailView, SetMenuRecommendView, MenuProfitabilityView, ReviewAnalysisView, MenuListCreateView, StoreDetailView, StoreListView
+from .views import MenuDetailView, SetMenuRecommendView, MenuProfitabilityView, ReviewAnalysisView, ReviewReportView, MenuListCreateView, StoreDetailView, StoreListView
 
-# /store/ 하위 경로
+# /store/ ?섏쐞 寃쎈줈
 urlpatterns = [
     path('', StoreListView.as_view(), name='store-list'),
     path('<int:pk>/', StoreDetailView.as_view(), name='store-detail'),
@@ -11,4 +11,6 @@ urlpatterns = [
     path("<int:store_id>/menus/profitability/", MenuProfitabilityView.as_view(), name="menu-profitability"),
     path("<int:store_id>/menus/set-recommend/", SetMenuRecommendView.as_view(), name="set-recommend"),
     path("<int:store_id>/reviews/analysis/", ReviewAnalysisView.as_view(), name="review-analysis"),
+    path("<int:store_id>/reviews/report/", ReviewReportView.as_view(), name="review-report"),
 ]
+

@@ -77,6 +77,80 @@ class BusinessDataService {
     return Map<String, dynamic>.from(data);
   }
 
+
+  Future<Map<String, dynamic>> getReviewReport(
+    int storeId, {
+    required String period,
+    DateTime? date,
+    DateTime? startDate,
+    int? year,
+    int? month,
+  }) async {
+    final query = <String, String>{
+      'period': period,
+    };
+
+    String formatDate(DateTime value) {
+      final y = value.year.toString().padLeft(4, '0');
+      final m = value.month.toString().padLeft(2, '0');
+      final d = value.day.toString().padLeft(2, '0');
+      return '$y-$m-$d';
+    }
+
+    switch (period) {
+      case 'daily':
+        if (date == null) {
+          throw ArgumentError('일간 조회에는 date가 필요합니다.');
+        }
+        query['date'] = formatDate(date);
+        break;
+
+      case 'weekly':
+        if (startDate == null) {
+          throw ArgumentError('주간 조회에는 startDate가 필요합니다.');
+        }
+        query['start_date'] = formatDate(startDate);
+        break;
+
+      case 'monthly':
+        if (year == null || month == null) {
+          throw ArgumentError('월간 조회에는 year와 month가 필요합니다.');
+        }
+        query['year'] = year.toString();
+        query['month'] = month.toString();
+        break;
+
+      default:
+        throw ArgumentError('지원하지 않는 리포트 기간입니다.');
+    }
+
+    final queryString = Uri(queryParameters: query).query;
+    final data = await get(
+      '/store/$storeId/reviews/report/?$queryString',
+    );
+
+    return Map<String, dynamic>.from(data);
+  }
+
+
+  Future<Map<String, dynamic>> getDailyReport(
+    int storeId, {
+    required DateTime date,
+  }) async {
+    final dateString =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+
+    final data = await get(
+      '/sales/stores/$storeId/analysis/daily-report/?date=$dateString',
+    );
+
+    return Map<String, dynamic>.from(data);
+  }
+
+
+
   Future<Map<String, dynamic>> getSavedForecast(int storeId) async {
     final data = await get('/sales/stores/$storeId/forecast/7-days/');
     return Map<String, dynamic>.from(data);

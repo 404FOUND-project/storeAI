@@ -3716,48 +3716,215 @@ class _ReportScreenState extends State<ReportScreen> {
   int? _orders;
   int? _averageTicket;
 
+  Map<String, dynamic>? _reviewReport;
+  bool _isReviewReportLoading = true;
+  String? _reviewReportError;
+
   @override
   void initState() {
     super.initState();
     _loadReportData();
   }
 
-  Future<void> _loadReportData() async {
-    try {
-      final data = await widget.businessService.getSales(
-        widget.storeId,
-        granularity: 'day',
-      );
+  
+Future<void> _loadReportData() async {
+  try {
+    final data = await widget.businessService.getSales(
+      widget.storeId,
+      granularity: 'day',
+    );
 
-      final series = data['series'];
-      Map<String, dynamic>? latest;
+    // 실제 오늘 날짜를 리포트 기준일로 사용
+    final now = DateTime.now();
+    final reportDate = DateTime(now.year, now.month, now.day);
 
-      if (series is List && series.isNotEmpty) {
-        latest = Map<String, dynamic>.from(series.last as Map);
-      }
+    final targetDate =
+        '${reportDate.year.toString().padLeft(4, '0')}-'
+        '${reportDate.month.toString().padLeft(2, '0')}-'
+        '${reportDate.day.toString().padLeft(2, '0')}';
 
-      if (!mounted) return;
+    final series = data['series'];
+    Map<String, dynamic>? todayData;
 
-      setState(() {
-        if (latest != null) {
-          _reportDate = DateTime.tryParse(
-            latest['period_start']?.toString() ?? '',
-          );
-          _sales = int.tryParse(latest['sales']?.toString() ?? '');
-          _orders = int.tryParse(latest['order_count']?.toString() ?? '');
-          _averageTicket = int.tryParse(
-            latest['average_ticket']?.toString() ?? '',
-          );
+    // 매출 데이터 중 오늘 날짜와 일치하는 항목만 찾기
+    if (series is List) {
+      for (final item in series) {
+        if (item is Map) {
+          final itemDate = item['period_start']?.toString() ?? '';
+
+          if (itemDate.startsWith(targetDate)) {
+            todayData = Map<String, dynamic>.from(item);
+            break;
+          }
         }
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.toString();
-        _isLoading = false;
-      });
+      }
     }
+
+    final sales = todayData == null
+        ? null
+        : int.tryParse(todayData['sales']?.toString() ?? '');
+
+    final orders = todayData == null
+        ? null
+        : int.tryParse(todayData['order_count']?.toString() ?? '');
+
+    final averageTicket = todayData == null
+        ? null
+        : int.tryParse(
+            todayData['average_ticket']?.toString() ?? '',
+          );
+
+    // 리뷰도 실제 오늘 날짜 기준으로 조회
+    final reviewData = await widget.businessService.getReviewReport(
+      widget.storeId,
+      period: 'daily',
+      date: reportDate,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _reportDate = reportDate;
+      _sales = sales;
+      _orders = orders;
+      _averageTicket = averageTicket;
+      _reviewReport = reviewData;
+      _isLoading = false;
+      _isReviewReportLoading = false;
+    });
+
+    debugPrint('리포트 기준 날짜: $reportDate');
+    debugPrint('오늘 매출 데이터: $todayData');
+    debugPrint('고객 반응 API 응답: $reviewData');
+  } catch (error) {
+    if (!mounted) return;
+
+    setState(() {
+      _error = error.toString();
+      _reviewReportError = error.toString();
+      _isLoading = false;
+      _isReviewReportLoading = false;
+    });
+  }
+}
+
+
+  Widget _reviewSummaryCard() {
+    final report = _reviewReport;
+    final sentiment = report?['sentiment'] is Map
+        ? Map<String, dynamic>.from(report!['sentiment'] as Map)
+        : <String, dynamic>{};
+    final ratios = report?['sentiment_ratio'] is Map
+        ? Map<String, dynamic>.from(report!['sentiment_ratio'] as Map)
+        : <String, dynamic>{};
+
+    int count(String key) => (sentiment[key] as num?)?.toInt() ?? 0;
+    String ratio(String key) =>
+        '${(ratios[key] as num?)?.toStringAsFixed(1) ?? '0.0'}%';
+
+    if (_isReviewReportLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_reviewReportError != null) {
+      return const Text(
+        '고객 반응 데이터를 불러오지 못했습니다.',
+        style: TextStyle(color: Colors.red, fontSize: 12),
+      );
+    }
+
+    final total = (report?['total_reviews'] as num?)?.toInt() ?? 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                '고객 반응 요약',
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                '전체 $total건',
+                style: const TextStyle(
+                  color: blue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          if (total == 0)
+            const Text(
+              '해당 기간에 작성된 리뷰가 없습니다.',
+              style: TextStyle(color: muted, fontSize: 12),
+            )
+          else
+            Row(
+              children: [
+                _reviewSentimentItem(
+                  '긍정',
+                  count('positive'),
+                  ratio('positive'),
+                  green,
+                ),
+                _reviewSentimentItem(
+                  '부정',
+                  count('negative'),
+                  ratio('negative'),
+                  Colors.redAccent,
+                ),
+                _reviewSentimentItem(
+                  '중립',
+                  count('neutral'),
+                  ratio('neutral'),
+                  muted,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewSentimentItem(
+    String label,
+    int count,
+    String ratio,
+    Color color,
+  ) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+          const SizedBox(height: 7),
+          Text(
+            '$count건',
+            style: TextStyle(
+              color: color,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(ratio, style: const TextStyle(color: muted, fontSize: 11)),
+        ],
+      ),
+    );
   }
 
   String _won(int? value) {
@@ -4016,6 +4183,17 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 28),
+                    const Text(
+                      '고객 반응',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _reviewSummaryCard(),
                     const SizedBox(height: 28),
                     const Text(
                       'AI 운영 인사이트',
