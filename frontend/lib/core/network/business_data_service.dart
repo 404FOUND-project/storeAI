@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
@@ -52,6 +52,90 @@ class BusinessDataService {
         .toList();
   }
 
+  // 매장 상세 정보 조회
+  Future<Map<String, dynamic>> getStore(int storeId) async {
+    final data = await get('/store/$storeId/');
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 매장 정보 수정
+  Future<Map<String, dynamic>> updateStore(
+    int storeId,
+    Map<String, dynamic> values,
+  ) async {
+    final data = await _write('PATCH', '/store/$storeId/', body: values);
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 매장 메뉴 목록 조회
+  Future<List<Map<String, dynamic>>> getMenus(int storeId) async {
+    final data = await get('/store/$storeId/menus/');
+
+    final results = data is Map ? data['results'] : data;
+
+    if (results is! List) {
+      throw Exception('메뉴 목록 응답 형식이 올바르지 않습니다.');
+    }
+
+    return results
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  // 신규 메뉴 등록
+  Future<Map<String, dynamic>> createMenu(
+    int storeId,
+    Map<String, dynamic> values,
+  ) async {
+    final data = await _write('POST', '/store/$storeId/menus/', body: values);
+    return Map<String, dynamic>.from(data);
+  }
+
+  // 기존 메뉴 수정
+  Future<Map<String, dynamic>> updateMenu(
+    int storeId,
+    int menuId,
+    Map<String, dynamic> values,
+  ) async {
+    final data = await _write(
+      'PATCH',
+      '/store/$storeId/menus/$menuId/',
+      body: values,
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
+  // POST / PATCH 요청 처리
+  Future<dynamic> _write(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final uri = Uri.parse('${ApiConstants.baseUrl}$path');
+
+    final request = http.Request(method, uri);
+    request.headers.addAll({
+      'Authorization': 'Token $token',
+      'Content-Type': 'application/json',
+    });
+
+    if (body != null) {
+      request.body = jsonEncode(body);
+    }
+
+    final streamed = await request.send().timeout(_timeout);
+    final response = await http.Response.fromStream(streamed).timeout(_timeout);
+
+    final responseBody = utf8.decode(response.bodyBytes);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('저장 실패 (${response.statusCode}): $responseBody');
+    }
+
+    return responseBody.isEmpty ? null : jsonDecode(responseBody);
+  }
+
   Future<Map<String, dynamic>> getHome(int storeId) async {
     final data = await get('/sales/stores/$storeId/home/');
     return Map<String, dynamic>.from(data);
@@ -77,7 +161,6 @@ class BusinessDataService {
     return Map<String, dynamic>.from(data);
   }
 
-
   Future<Map<String, dynamic>> getReviewReport(
     int storeId, {
     required String period,
@@ -86,9 +169,7 @@ class BusinessDataService {
     int? year,
     int? month,
   }) async {
-    final query = <String, String>{
-      'period': period,
-    };
+    final query = <String, String>{'period': period};
 
     String formatDate(DateTime value) {
       final y = value.year.toString().padLeft(4, '0');
@@ -125,13 +206,10 @@ class BusinessDataService {
     }
 
     final queryString = Uri(queryParameters: query).query;
-    final data = await get(
-      '/store/$storeId/reviews/report/?$queryString',
-    );
+    final data = await get('/store/$storeId/reviews/report/?$queryString');
 
     return Map<String, dynamic>.from(data);
   }
-
 
   Future<Map<String, dynamic>> getDailyReport(
     int storeId, {
@@ -148,8 +226,6 @@ class BusinessDataService {
 
     return Map<String, dynamic>.from(data);
   }
-
-
 
   Future<Map<String, dynamic>> getSavedForecast(int storeId) async {
     final data = await get('/sales/stores/$storeId/forecast/7-days/');
