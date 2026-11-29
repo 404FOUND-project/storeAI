@@ -253,6 +253,16 @@ class BusinessDataService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> getAnnualReport(
+    int storeId, {
+    required int year,
+  }) async {
+    final data = await get(
+      '/sales/stores/$storeId/analysis/annual-report/?year=$year',
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   // 매출 비교 조회
   Future<Map<String, dynamic>> getSalesComparison(int storeId) async {
     final data = await get('/sales/stores/$storeId/analysis/comparison/');
