@@ -95,12 +95,12 @@ class StoreAnalysisView(APIView):
 
         if start > end:
             raise serializers.ValidationError({
-                "start": "start는 end보다 늦을 수 없습니다."
+                "start": "start??end보다 ??�� ???�습?�다."
             })
 
         if (end - start).days + 1 > MAX_RANGE_DAYS:
             raise serializers.ValidationError({
-                "start": f"조회 기간은 최대 {MAX_RANGE_DAYS}일입니다."
+                "start": f"조회 기간?� 최�? {MAX_RANGE_DAYS}?�입?�다."
             })
 
         return start, end
@@ -166,9 +166,9 @@ class HomeSummaryView(StoreAnalysisView):
             daily,
         )
 
-        # 오늘 날짜를 예측한 가장 최신 성공 기록을 조회한다.
-        # 최신 실행에 오늘 예측값이 없더라도 이전 실행에서
-        # 오늘 날짜를 예측한 값이 있으면 해당 값을 찾는다.
+        # ?�늘 ?�짜�??�측??가??최신 ?�공 기록??조회?�다.
+        # 최신 ?�행???�늘 ?�측값이 ?�더?�도 ?�전 ?�행?�서
+        # ?�늘 ?�짜�??�측??값이 ?�으�??�당 값을 찾는??
         today_forecast = (
             ForecastValue.objects
             .filter(
@@ -219,7 +219,7 @@ class DailyWeatherReportView(StoreAnalysisView):
             try:
                 store = self.get_store(int(store_id))
             except (TypeError, ValueError):
-                raise serializers.ValidationError({"store_id": "매장 번호가 올바르지 않습니다."})
+                raise serializers.ValidationError({"store_id": "매장 번호가 ?�바르�? ?�습?�다."})
         else:
             stores = Store.objects.order_by("id")
             if not request.user.is_staff:
@@ -288,16 +288,16 @@ class DailyWeatherReportView(StoreAnalysisView):
                     condition = {
                         "1": "맑음",
                         "3": "구름 많음",
-                        "4": "흐림",
-                    }.get(sky_code, "날씨 정보 확인 중")
+                        "4": "?�림",
+                    }.get(sky_code, "?�씨 ?�보 ?�인 �?)
                     if precip_code in {"1", "2", "4"}:
-                        condition = "비 소식"
+                        condition = "�??�식"
                     elif precip_code == "3":
-                        condition = "눈 소식"
+                        condition = "???�식"
 
                     temperatures = numeric.get("temperature", [])
                     probabilities = numeric.get("precipitation_probability", [])
-                    loc_label = getattr(location, "name", None) or getattr(location, "region_name", None) or "서울"
+                    loc_label = getattr(location, "name", None) or getattr(location, "region_name", None) or "?�울"
                     weather = {
                         "location_name": loc_label,
                         "condition": condition,
@@ -449,7 +449,7 @@ class SalesComparisonView(StoreAnalysisView):
             return Response(
                 {
                     "store_id": store.pk,
-                    "detail": "매출 데이터가 없습니다.",
+                    "detail": "매출 ?�이?��? ?�습?�다.",
                 },
                 status=404,
             )
@@ -536,10 +536,10 @@ def _forecast_value(values, granularity, metric, target_date):
 
 def _latest_saved_forecast(store, as_of=None):
     """
-    저장된 최신 성공 예측을 조회한다.
+    ?�?�된 최신 ?�공 ?�측??조회?�다.
 
-    as_of가 전달되면 해당 기준일의 예측만 조회한다.
-    전달되지 않으면 가장 최근에 성공한 예측을 조회한다.
+    as_of가 ?�달?�면 ?�당 기�??�의 ?�측�?조회?�다.
+    ?�달?��? ?�으�?가??최근???�공???�측??조회?�다.
     """
 
     runs = ForecastRun.objects.filter(
@@ -635,7 +635,7 @@ class NextDaySalesForecastView(ForecastView):
 
         if result is None or not result["target_dates"]:
             return Response(
-                {"detail": "저장된 예측 결과가 없습니다."},
+                {"detail": "?�?�된 ?�측 결과가 ?�습?�다."},
                 status=404,
             )
 
@@ -656,8 +656,8 @@ class NextDaySalesForecastView(ForecastView):
             return Response(
                 {
                     "detail": (
-                        "저장된 다음 날 매출 또는 "
-                        "주문 수 예측값이 없습니다."
+                        "?�?�된 ?�음 ??매출 ?�는 "
+                        "주문 ???�측값이 ?�습?�다."
                     )
                 },
                 status=404,
@@ -690,12 +690,12 @@ class MenuQuantityForecastView(ForecastView):
         store = self.get_store(store_id)
         params = self.parse(AsOfSerializer, request)
 
-                # 7일 예측과 동일한 기준일 사용
+                # 7???�측�??�일??기�????�용
         today = local_today()
         monday = today - timedelta(days=today.weekday())
         as_of = clamp_as_of(monday - timedelta(days=1))
 
-        # 해당 기준일의 예측이 없으면 생성
+        # ?�당 기�??�의 ?�측???�으�??�성
         with transaction.atomic():
             Store.objects.select_for_update().get(pk=store.pk)
 
@@ -718,7 +718,7 @@ class MenuQuantityForecastView(ForecastView):
 
         if result is None or not result["target_dates"]:
             return Response(
-                {"detail": "저장된 예측 결과가 없습니다."},
+                {"detail": "?�?�된 ?�측 결과가 ?�습?�다."},
                 status=404,
             )
 
@@ -757,31 +757,31 @@ class MenuQuantityForecastView(ForecastView):
 
 class SevenDayForecastView(ForecastView):
     """
-    GET: 저장된 최신 7일 예측 조회
-    POST: 새 예측 실행 및 DB 저장
+    GET: ?�?�된 최신 7???�측 조회
+    POST: ???�측 ?�행 �?DB ?�??
     """
 
     def get(self, request, store_id):
         store = self.get_store(store_id)
 
-        # 현재 주의 월요일 계산 (월요일 시작)
+        # ?�재 주의 ?�요??계산 (?�요???�작)
         today = local_today()
         monday = today - timedelta(days=today.weekday())
 
-        # 전 주 일요일을 예측 기준일로 설정
+        # ??�??�요?�을 ?�측 기�??�로 ?�정
         as_of = clamp_as_of(monday - timedelta(days=1))
 
-        # 매장 단위 잠금으로 동일 주 예측의 중복 생성을 방지
+        # 매장 ?�위 ?�금?�로 ?�일 �??�측??중복 ?�성??방�?
         with transaction.atomic():
             Store.objects.select_for_update().get(pk=store.pk)
 
-            # 해당 기준일에 완료된 예측이 있는지 확인
+            # ?�당 기�??�에 ?�료???�측???�는지 ?�인
             result = _latest_saved_forecast(
                 store,
                 as_of=as_of,
             )
 
-            # 완료된 예측이 없을 때만 새로 생성하고 저장
+            # ?�료???�측???�을 ?�만 ?�로 ?�성?�고 ?�??
             if result is None:
                 generate_forecasts(
                     store.pk,
@@ -789,7 +789,7 @@ class SevenDayForecastView(ForecastView):
                     persist=True,
                 )
 
-                # 생성된 예측 결과 다시 조회
+                # ?�성???�측 결과 ?�시 조회
                 result = _latest_saved_forecast(
                     store,
                     as_of=as_of,
@@ -798,7 +798,7 @@ class SevenDayForecastView(ForecastView):
         if result is None:
             return Response(
                 {
-                    "detail": "예측 결과를 생성하거나 조회하지 못했습니다."
+                    "detail": "?�측 결과�??�성?�거??조회?��? 못했?�니??"
                 },
                 status=500,
             )
@@ -867,7 +867,7 @@ class SavedForecastView(StoreAnalysisView):
             return Response(
                 {
                     "store_id": store.pk,
-                    "detail": "완료된 예측 결과가 없습니다.",
+                    "detail": "?�료???�측 결과가 ?�습?�다.",
                 },
                 status=404,
             )
@@ -996,7 +996,7 @@ class ForecastAccuracyView(StoreAnalysisView):
             return Response(
                 {
                     "store_id": store.pk,
-                    "detail": "완료된 예측 결과가 없습니다.",
+                    "detail": "?�료???�측 결과가 ?�습?�다.",
                 },
                 status=404,
             )
@@ -1035,7 +1035,7 @@ class ForecastAccuracyView(StoreAnalysisView):
                 "as_of": run.as_of.isoformat(),
                 "actual_data_through": cutoff.isoformat(),
                 "status": "NO_ACTUALS_YET",
-                "message": "아직 비교할 실제 매출 데이터가 없습니다.",
+                "message": "?�직 비교???�제 매출 ?�이?��? ?�습?�다.",
                 "comparison_count": 0,
                 "metrics": {},
                 "comparisons": [],
@@ -1258,7 +1258,7 @@ class MonthlyReportQuerySerializer(serializers.Serializer):
     def validate(self, attrs):
         if ("year" in attrs) != ("month" in attrs):
             raise serializers.ValidationError(
-                "year와 month는 함께 입력해야 합니다."
+                "year?� month???�께 ?�력?�야 ?�니??"
             )
         return attrs
 
@@ -1314,7 +1314,7 @@ class SalesSummaryView(APIView):
     def get(self, request):
         store = Store.objects.filter(owner=request.user).first()
         if store is None:
-            return Response({'detail': '등록된 매장이 없습니다.'}, status=404)
+            return Response({'detail': '?�록??매장???�습?�다.'}, status=404)
 
         today = timezone.localtime().date()
         sales = Sales.objects.filter(store=store)
