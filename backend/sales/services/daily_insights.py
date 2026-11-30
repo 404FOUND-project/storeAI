@@ -1,7 +1,7 @@
 ﻿
 """Rule-based daily store operation insights."""
 from sales.services import queries
-
+from django.utils import timezone
 
 def _build_review_metrics(store, target_date):
     """Return dummy-review rating metrics for the target day or last 30 days."""
@@ -40,6 +40,11 @@ def _build_review_metrics(store, target_date):
 
 
 def build_daily_insights(store, target_date, daily):
+    day_label = (
+    "오늘"
+    if target_date == timezone.localdate()
+    else f"{target_date.month}월 {target_date.day}일"
+    )
     """Build a concise operational diagnosis using existing sales data."""
     from datetime import timedelta
 
@@ -51,9 +56,9 @@ def build_daily_insights(store, target_date, daily):
     if not current:
         return {
             "status": "INSUFFICIENT_DATA",
-            "summary": "어제 매출 기록이 없어 운영 상태를 진단하기 어려워요.",
+            "summary": f"{day_label} 매출 기록이 없어 운영 상태를 진단하기 어려워요.",
             "strengths": [],
-            "cautions": ["어제 매출 데이터가 확인되지 않았어요."],
+            "cautions": [f"{day_label} 매출 데이터가 확인되지 않았어요."],
             "recommendations": [
                 "매출 데이터가 정상적으로 등록되었는지 확인해 주세요."
             ],
@@ -160,42 +165,42 @@ def build_daily_insights(store, target_date, daily):
                 f"{peak_hour}시 전후의 재고와 인력 배치를 미리 점검해 보세요."
             )
 
-    # 실제로 확인된 운영 신호 중 우선순위가 높은 항목을 한 줄 진단으로 제공한다.
+        # 실제로 확인된 운영 신호 중 우선순위가 높은 항목을 한 줄 진단으로 제공한다.
     if sales_change_pct is not None and sales_change_pct <= -10:
         summary = (
-            f"어제 매출이 전주 같은 요일보다 {abs(sales_change_pct)}% 감소했어요. "
+            f"{day_label} 매출이 전주 같은 요일보다 {abs(sales_change_pct)}% 감소했어요. "
             "매출이 줄어든 시간대와 메뉴를 우선 점검해 보세요."
         )
     elif peak_share is not None and peak_share >= 45:
         summary = (
-            f"어제는 {peak_hour}시에 하루 매출의 {peak_share}%가 집중됐어요. "
+            f"{day_label}은 {peak_hour}시에 하루 매출의 {peak_share}%가 집중됐어요. "
             "해당 시간대의 재고와 인력 배치를 확인해 보세요."
         )
     elif decreased:
         _, name, before, now = min(decreased)
         summary = (
-            f"어제 {name} 판매량이 전주 같은 요일보다 {before - now}개 줄었어요. "
+            f"{day_label} {name} 판매량이 전주 같은 요일보다 {before - now}개 줄었어요. "
             "판매 추이와 고객 반응을 살펴보세요."
         )
     elif sales_change_pct is not None and sales_change_pct >= 10:
         summary = (
-            f"어제 매출이 전주 같은 요일보다 {sales_change_pct}% 증가했어요. "
+            f"{day_label} 매출이 전주 같은 요일보다 {sales_change_pct}% 증가했어요. "
             "매출 상승에 기여한 메뉴와 시간대를 확인해 보세요."
         )
     elif increased:
         _, name, before, now = max(increased)
         summary = (
-            f"어제 {name} 판매량이 전주 같은 요일보다 {now - before}개 늘었어요. "
+            f"{day_label} {name} 판매량이 전주 같은 요일보다 {now - before}개 늘었어요. "
             "판매 흐름이 이어지는지 살펴보세요."
         )
     elif previous and sales_change_pct is not None:
         summary = (
-            f"어제 매출은 {current['sales']:,}원, 주문은 {current['orders']:,}건으로 "
+            f"{day_label} 매출은 {current['sales']:,}원, 주문은 {current['orders']:,}건으로 "
             "전주 같은 요일과 큰 차이 없는 흐름이에요."
         )
     else:
         summary = (
-            f"어제 매출은 {current['sales']:,}원, 주문은 {current['orders']:,}건이에요. "
+            f"{day_label} 매출은 {current['sales']:,}원, 주문은 {current['orders']:,}건이에요. "
             "전주 같은 요일 비교 데이터가 없어 추세 판단은 보류했어요."
         )
 

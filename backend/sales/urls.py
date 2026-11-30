@@ -4,6 +4,7 @@ from .views import (
     DailyWeatherReportView,
     HomeSummaryView,
     MonthlyReportView,
+    AnnualReportView,
     SalesSummaryView,
     MenuQuantityForecastView,
     MenuSalesAnalysisView,
@@ -15,6 +16,7 @@ from .views import (
     SevenDayForecastView,
     SavedForecastView,
     DailyReportView,
+    WeeklyReportView,
 )
 
 
@@ -33,6 +35,11 @@ urlpatterns = [
         name='analysis-menu-sales',
     ),
     path('stores/<int:store_id>/analysis/monthly-report/', MonthlyReportView.as_view(), name='analysis-monthly-report'),
+    path(
+        'stores/<int:store_id>/analysis/annual-report/',
+        AnnualReportView.as_view(),
+        name='analysis-annual-report',
+    ),
     path('stores/<int:store_id>/forecast/next-day/', NextDaySalesForecastView.as_view(), name='forecast-next-day'),
     path('stores/<int:store_id>/forecast/menu-quantity/', MenuQuantityForecastView.as_view(),
          name='forecast-menu-quantity'),
@@ -48,5 +55,10 @@ urlpatterns = [
     'stores/<int:store_id>/analysis/daily-report/',
     DailyReportView.as_view(),
     name='analysis-daily-report',
+),
+path(
+    'stores/<int:store_id>/analysis/weekly-report/',
+    WeeklyReportView.as_view(),
+    name='analysis-weekly-report',
 ),
 ]

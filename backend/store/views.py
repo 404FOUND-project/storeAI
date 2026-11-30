@@ -37,7 +37,7 @@ class MenuListCreateView(_Auth, generics.ListCreateAPIView):
 
     def get_queryset(self):
         store = get_my_store(self.request, self.kwargs["store_id"])
-        qs = Menu.objects.filter(store=store).order_by("source_menu_id", "id")
+        qs = Menu.objects.filter(store=store).order_by("pos_code", "id")
         category = self.request.query_params.get("category")
         if category:
             qs = qs.filter(category=category)
