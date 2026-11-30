@@ -1,4 +1,4 @@
-
+﻿
 from datetime import timedelta
 
 from django.db import transaction
@@ -1304,3 +1304,34 @@ class SalesSummaryView(APIView):
                 for item in weekly_sales
             ],
         })
+
+
+class AnnualReportQuerySerializer(serializers.Serializer):
+    year = serializers.IntegerField(
+        required=True,
+        min_value=2000,
+        max_value=2100,
+    )
+
+
+class AnnualReportView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/annual-report/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+        params = self.parse(AnnualReportQuerySerializer, request)
+
+        report = build_annual_report(store, params["year"])
+        return Response(report)
+
+
+class WeeklyReportView(StoreAnalysisView):
+    """GET /sales/stores/<store_id>/analysis/weekly-report/"""
+
+    def get(self, request, store_id):
+        store = self.get_store(store_id)
+        params = self.parse(DailyReportSerializer, request)
+        target_date = params.get("date") or timezone.localdate()
+
+        report = build_weekly_report(store, target_date)
+        return Response(report)
