@@ -7,6 +7,7 @@ class ApiConstants {
   static const String login = '/member/login/';
   static const String me = '/member/me/';
   static const String logout = '/member/logout/';
+  static const String dailyWeatherReport = '$baseUrl/sales/daily-report/';
 
   static const String notices = '/notices/';
   static const String chatbot = '/api/chatbot/';
