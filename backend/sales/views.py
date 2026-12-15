@@ -1,5 +1,5 @@
-﻿
-from datetime import timedelta
+
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.db.models import Count, Sum
@@ -29,6 +29,7 @@ from weatherdata.models import (
 )
 from .services.annual_report import build_annual_report
 from .services.daily_report import build_daily_report
+from .services.weekly_report import build_weekly_report
 
 MAX_RANGE_DAYS = 1100
 
