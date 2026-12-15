@@ -9655,7 +9655,7 @@ class _ReportArchiveScreenState extends State<ReportArchiveScreen> {
           _exampleBadge('연간 결산', const Color(0xFFEDE4FA)),
           const SizedBox(height: 13),
           Text(
-            '$_selectedYear년 연간 경영 결산',
+            '2025년 연간 경영 결산',
             style: const TextStyle(
               color: ink,
               fontSize: 18,
